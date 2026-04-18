@@ -1,0 +1,20 @@
+{
+  "extends": "../../packages/shared/tsconfig.base.json",
+  "compilerOptions": {
+    "outDir": "./dist",
+    "lib": ["ES2022"],
+    "target": "ES2022",
+    "module": "Node16",
+    "moduleResolution": "node16",
+    "emitDecoratorMetadata": true,
+    "experimentalDecorators": true,
+    "paths": {
+      "@toriapp/shared": ["../../packages/shared/src"],
+      "@toriapp/shared/*": ["../../packages/shared/src/*"],
+      "@toriapp/crypto": ["../../packages/crypto/src"],
+      "@toriapp/crypto/*": ["../../packages/crypto/src/*"]
+    }
+  },
+  "include": ["src/**/*"],
+  "exclude": ["node_modules", "dist", "**/*.test.ts"]
+}

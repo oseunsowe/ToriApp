@@ -1,0 +1,31 @@
+{
+  "extends": "expo/tsconfig.base",
+  "compilerOptions": {
+    "strict": true,
+    "moduleResolution": "bundler",
+    "paths": {
+      "@/*": [
+        "./src/*"
+      ],
+      "@toriapp/shared": [
+        "../../packages/shared/src/index.ts"
+      ],
+      "@toriapp/ui": [
+        "../../packages/ui/src/index.ts"
+      ],
+      "@toriapp/crypto": [
+        "../../packages/crypto/src/index.ts"
+      ]
+    }
+  },
+  "include": [
+    "src/**/*",
+    "app/**/*",
+    "*.ts",
+    "*.tsx",
+    "global.d.ts",
+    "nativewind-env.d.ts",
+    ".expo/types/**/*.ts",
+    "expo-env.d.ts"
+  ]
+}

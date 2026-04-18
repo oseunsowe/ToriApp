@@ -25,6 +25,7 @@ import { api } from '../../../src/services/api';
 import { formatConversationTime } from '../../../src/utils/formatTime';
 import { formatAmountCompact } from '@toriapp/shared';
 import { SwipeableChatRow } from '../../../src/components/chat/SwipeableChatRow';
+import { Avatar } from '../../../src/components/ui/Avatar';
 
 type FilterTab = 'all' | 'unread' | 'groups' | 'ajo';
 
@@ -186,9 +187,7 @@ function ConversationRow({ convo }: { convo: ConversationPreview }) {
       >
       {/* Avatar */}
       <View style={styles.avatarWrap}>
-        <View style={styles.avatar}>
-          <Text style={styles.avatarInitials}>{initials}</Text>
-        </View>
+        <Avatar initials={initials} size={56} />
         {convo.isOnline && <View style={styles.onlineDot} />}
         {convo.unreadCount > 0 && (
           <View style={styles.unreadBadge}>
@@ -385,9 +384,9 @@ export default function ChatsScreen() {
         }
         ListEmptyComponent={
           <View style={styles.emptyState}>
-            <Text style={styles.emptyIcon}>💬</Text>
-            <Text style={styles.emptyText}>No chats yet</Text>
-            <Text style={styles.emptySubtext}>Start a conversation with your padis</Text>
+            <Text style={styles.emptyIcon}>✏️</Text>
+            <Text style={styles.emptyText}>Wetin dey?</Text>
+            <Text style={styles.emptySubtext}>Start a new tori with your padis 👆</Text>
           </View>
         }
       />

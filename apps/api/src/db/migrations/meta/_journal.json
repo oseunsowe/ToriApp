@@ -1,0 +1,13 @@
+{
+  "version": "5",
+  "dialect": "mysql",
+  "entries": [
+    {
+      "idx": 0,
+      "version": "5",
+      "when": 1776239004942,
+      "tag": "0000_moaning_power_man",
+      "breakpoints": true
+    }
+  ]
+}

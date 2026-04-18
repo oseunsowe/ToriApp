@@ -1,0 +1,12 @@
+{
+  "extends": "./packages/shared/tsconfig.base.json",
+  "compilerOptions": {
+    "noEmit": true
+  },
+  "include": [],
+  "references": [
+    { "path": "./packages/shared" },
+    { "path": "./packages/crypto" },
+    { "path": "./apps/api" }
+  ]
+}

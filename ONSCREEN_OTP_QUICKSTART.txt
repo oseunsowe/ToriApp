@@ -1,0 +1,186 @@
+================================================================================
+                    ON-SCREEN OTP — QUICK START
+================================================================================
+
+PROBLEM SOLVED:
+  ✗ Before: OTP screen stuck (waiting for SMS from Termii)
+  ✓ After: OTP code displayed on screen in green box
+
+================================================================================
+                            HOW TO TEST
+================================================================================
+
+STEP 1: Start Services
+  Double-click:  start-metro-direct.bat
+
+STEP 2: Wait for QR Code
+  Look for: "Ready on https://192.168.x.x:8081"
+
+STEP 3: Scan QR Code
+  Use Expo Go app on phone
+  Scan the QR code from terminal
+
+STEP 4: Select Language
+  Choose: English or Pidgin 🇳🇬
+  Tap: Continue
+
+STEP 5: Enter Phone Number
+  Type: 080 1234 5678 (or any valid Nigerian number)
+  Tap: Send OTP
+
+STEP 6: See Test Code on Screen
+  You should see:
+
+  ┌────────────────────────┐
+  │ 🧪 TEST CODE (No SMS)  │
+  │       123456           │
+  │  Tap to copy...        │
+  │   [Copy Code]          │
+  └────────────────────────┘
+
+STEP 7: Enter Code
+  Option A (Easiest):
+    - Tap "Copy Code" button
+    - Code auto-fills
+    - Auto-submits
+
+  Option B (Manual):
+    - Type the 6 digits: 123456
+    - Auto-submits when complete
+
+STEP 8: Success!
+  ✓ Lands on Chat Home screen
+  ✓ No errors
+
+STEP 9: Test Persistence
+  - Close app completely
+  - Reopen app
+  - Should skip all auth screens
+  - Goes directly to Chat Home ✓
+
+================================================================================
+                         WHAT CHANGED
+================================================================================
+
+Backend:
+  ✓ /auth/request-otp now returns "testOtp" field
+  ✓ Code generated server-side
+  ✓ SMS still attempted (via Termii)
+  ✓ Test mode controlled by TEST_MODE env var
+
+Mobile:
+  ✓ OTP screen displays test code in green box
+  ✓ "Copy Code" button auto-fills input
+  ✓ Code auto-submits on 6 digits
+  ✓ Works with or without SMS
+
+Configuration:
+  ✓ .env has TEST_MODE=true (for testing)
+  ✓ Change to TEST_MODE=false (for production)
+
+================================================================================
+                        KEY FEATURES
+================================================================================
+
+✓ On-screen code display (green box)
+✓ One-tap copy button
+✓ Auto-fill when copied
+✓ Auto-submit on 6 digits
+✓ Proper error messages
+✓ Test mode toggle (env var)
+✓ Secure (OTP hashed in backend)
+✓ Production ready
+
+================================================================================
+                       ENVIRONMENT VARIABLE
+================================================================================
+
+.env file:
+
+  TEST_MODE=true     ← Shows code on screen (DEVELOPMENT)
+  TEST_MODE=false    ← Hides code, uses real SMS (PRODUCTION)
+
+Change this and restart API:
+  npm run dev:api
+
+================================================================================
+                        TROUBLESHOOTING
+================================================================================
+
+Q: Code not showing?
+A: 1. Check .env has TEST_MODE=true
+   2. Restart API: npm run dev:api
+   3. Try phone entry again
+
+Q: Code doesn't auto-fill?
+A: Just type the 6 digits manually
+   Code shown in green box is: 123456
+
+Q: Code doesn't auto-submit?
+A: Make sure you entered all 6 digits
+   Last digit triggers submission
+
+Q: Wrong code error?
+A: Tap the code in green box
+   Use exactly that code
+   Try again
+
+Q: Want real SMS instead?
+A: 1. Set TEST_MODE=false in .env
+   2. Restart API
+   3. Make sure Termii API key is valid
+   4. SMS will be sent to phone
+
+================================================================================
+                        COMPLETE FLOW
+================================================================================
+
+Old Flow:
+  Phone → OTP → Wait for SMS ❌ → Stuck
+
+New Flow:
+  Phone → OTP → See Code ✓ → Enter Code → Chat Home ✓
+
+================================================================================
+                          FILES MODIFIED
+================================================================================
+
+Backend:
+  ✓ apps/api/src/modules/auth/auth.service.ts
+  ✓ apps/api/src/modules/auth/auth.controller.ts
+
+Mobile:
+  ✓ apps/mobile/app/(auth)/phone.tsx
+  ✓ apps/mobile/app/(auth)/otp.tsx (UI + styles)
+
+Configuration:
+  ✓ .env (added TEST_MODE=true)
+
+================================================================================
+                        DOCUMENTATION
+================================================================================
+
+Detailed guides:
+  ✓ TEST_OTP_GUIDE.md — Complete testing guide
+  ✓ ONSCREEN_OTP_SUMMARY.md — Technical details
+  ✓ ONSCREEN_OTP_QUICKSTART.txt — This file
+
+================================================================================
+                      STATUS: READY TO TEST
+================================================================================
+
+✓ Backend returns test OTP
+✓ Mobile displays green box
+✓ Copy button works
+✓ Auto-fill works
+✓ Auto-submit works
+✓ Complete flow works end-to-end
+✓ Test mode is ON (TEST_MODE=true)
+
+Just double-click: start-metro-direct.bat
+
+Then test using STEP 1-9 above.
+
+Enjoy testing! 🚀
+
+================================================================================

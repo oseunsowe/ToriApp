@@ -1,0 +1,160 @@
+================================================================================
+                        TORIAPP QUICK START GUIDE
+================================================================================
+
+STEP 1: Start Development Services
+----------------------------------
+Choose ONE option:
+
+  OPTION A (EASIEST - Just double-click):
+    → Double-click: start-metro-direct.bat
+    → This starts API + Metro/Expo
+    → Look for QR code in the terminal
+
+  OPTION B (Manual in Terminal):
+    Terminal 1:
+      cd apps/api
+      npm run dev
+
+    Terminal 2 (separate):
+      cd apps/mobile
+      npm run dev
+
+  OPTION C (Root-level):
+    npm run dev:mobile    (mobile only)
+    npm run dev:api       (API only)
+
+
+STEP 2: Get the QR Code
+-----------------------
+The Metro bundler terminal should show:
+
+  ✓ Metro bundler is ready
+  ► Ready on https://192.168.x.x:8081
+  ► Using Expo Go
+  ► Scan the QR code below with Expo Go or Expo app
+
+
+STEP 3: Scan with Expo Go
+------------------------
+Download "Expo Go" from:
+  - iOS: App Store
+  - Android: Google Play
+
+Then:
+  1. Open Expo Go app
+  2. Tap "Scan" button
+  3. Scan the QR code from terminal
+  4. App loads!
+
+
+IF QR CODE DOESN'T APPEAR
+-------------------------
+Try these (in order):
+
+  1. Close the terminal
+     cd apps/mobile
+     npm install
+     npm run dev
+
+  2. Clear Metro cache:
+     cd apps/mobile
+     expo start --clear
+
+  3. Kill port 8081:
+     netstat -ano | findstr :8081
+     taskkill /PID <PID> /F
+     npm run dev
+
+  4. Use web version (for quick testing):
+     cd apps/mobile
+     npm run web
+     Opens at http://localhost:19006
+
+  5. Full reset:
+     npm run clean
+     npm install
+     npm run dev:mobile
+
+
+COMMON COMMANDS
+---------------
+Start everything:           npm run dev
+Start API only:            npm run dev:api
+Start mobile only:         npm run dev:mobile
+Start mobile web:          cd apps/mobile && npm run web
+Clear cache:               expo start --clear
+Check Node version:        node --version
+Check npm version:         npm --version
+Kill process on port:      taskkill /PID <PID> /F
+
+
+TEST THE AUTH FLOW
+------------------
+1. Open app in Expo Go
+2. Select Language (English or Pidgin)
+3. Enter Phone: 080 1234 5678
+4. Receive SMS from Termii (check your phone)
+5. Enter 6-digit code
+6. Auto-submit when complete
+7. Should land on Chat Home ✓
+
+
+TROUBLESHOOTING
+---------------
+Problem: "Metro bundler crashed"
+Solution: npm run clean && npm install && npm run dev
+
+Problem: "Port 8081 already in use"
+Solution: netstat -ano | findstr :8081
+         taskkill /PID <PID> /F
+
+Problem: "Cannot find module 'expo'"
+Solution: cd apps/mobile && npm install
+
+Problem: "ENOENT: no such file"
+Solution: npm install && npm run dev
+
+Problem: Expo Go won't connect
+Solution: Make sure phone is on SAME WiFi as computer
+         Or use: expo start --tunnel
+
+
+FILES IN PROJECT
+----------------
+start-metro-direct.bat     ← BEST: Direct Expo startup
+start-dev.bat              ← Alternative: Using Turbo
+start-dev-debug.bat        ← With dependency checking
+METRO_QR_TROUBLESHOOT.md   ← Full troubleshooting guide
+START_DEV_GUIDE.md         ← Comprehensive setup guide
+
+
+KEY PORTS
+---------
+API Server:   http://localhost:3001
+Metro/Expo:   http://localhost:8081
+Web preview:  http://localhost:19006
+
+
+KEYBOARD SHORTCUTS (In Metro terminal)
+--------------------------------------
+i   → iOS Simulator
+a   → Android Emulator
+w   → Web preview
+r   → Reload app
+j   → Open debugger
+o   → Open in browser
+c   → Clear screen
+q   → Quit
+
+================================================================================
+                            MADE EASY FOR YOU
+================================================================================
+
+Double-click → start-metro-direct.bat
+
+That's it! Then scan the QR code with Expo Go.
+
+If it doesn't work, read: METRO_QR_TROUBLESHOOT.md
+
+================================================================================

@@ -1,0 +1,73 @@
+{
+  "expo": {
+    "name": "Toriapp",
+    "slug": "toriapp",
+    "version": "0.1.0",
+    "orientation": "portrait",
+    "icon": "./assets/images/icon.png",
+    "scheme": "toriapp",
+    "userInterfaceStyle": "dark",
+    "splash": {
+      "image": "./assets/images/splash.png",
+      "resizeMode": "contain",
+      "backgroundColor": "#0D0D0D"
+    },
+    "ios": {
+      "supportsTablet": false,
+      "bundleIdentifier": "ng.com.synlix.toriapp",
+      "infoPlist": {
+        "NSCameraUsageDescription": "Take photos and record videos to send in chats.",
+        "NSMicrophoneUsageDescription": "Record voice notes to send in chats.",
+        "NSPhotoLibraryUsageDescription": "Share photos and videos from your gallery.",
+        "NSFaceIDUsageDescription": "Use Face ID to confirm payments.",
+        "NSContactsUsageDescription": "Find your contacts who use Toriapp."
+      },
+      "associatedDomains": ["applinks:toriapp.ng"]
+    },
+    "android": {
+      "adaptiveIcon": {
+        "foregroundImage": "./assets/images/adaptive-icon.png",
+        "backgroundColor": "#0D0D0D"
+      },
+      "package": "ng.com.synlix.toriapp",
+      "permissions": [
+        "CAMERA",
+        "READ_CONTACTS",
+        "RECORD_AUDIO",
+        "VIBRATE",
+        "RECEIVE_BOOT_COMPLETED",
+        "READ_EXTERNAL_STORAGE"
+      ]
+    },
+    "plugins": [
+      "expo-router",
+      "expo-font",
+      [
+        "expo-notifications",
+        {
+          "icon": "./assets/images/notification-icon.png",
+          "color": "#00C896",
+          "sounds": ["./assets/sounds/message.wav"]
+        }
+      ],
+      [
+        "expo-local-authentication",
+        {
+          "faceIDPermission": "Use Face ID to confirm payments securely."
+        }
+      ],
+      "expo-secure-store"
+    ],
+    "experiments": {
+      "typedRoutes": true
+    },
+    "extra": {
+      "router": {
+        "origin": false
+      },
+      "eas": {
+        "projectId": "toriapp-synlix"
+      }
+    }
+  }
+}

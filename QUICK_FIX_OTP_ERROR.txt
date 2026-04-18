@@ -1,0 +1,232 @@
+================================================================================
+                  🔴 OTP ERROR: "Something Went Wrong"
+                        QUICK FIX GUIDE
+================================================================================
+
+PROBLEM:
+  Click "Send OTP" → Error: "Something went wrong. Please try again"
+
+ROOT CAUSE:
+  Backend API call failed (most likely: API not running)
+
+================================================================================
+                        QUICK DIAGNOSIS
+================================================================================
+
+QUESTION 1: Is the API running?
+  Look at Terminal 1 (where you run npm run dev:api)
+
+  Does it show:
+    ✓ Database connected
+    ✓ Redis connected
+    ✓ Server listening on port 3001
+
+  If YES → Go to Question 2
+  If NO  → Go to FIX #1 below
+
+QUESTION 2: Is MySQL running in XAMPP?
+  Look at XAMPP Control Panel
+
+  Does MySQL show green status and "Running"?
+
+  If YES → Go to Question 3
+  If NO  → Go to FIX #2 below
+
+QUESTION 3: Is Redis running in XAMPP?
+  Look at XAMPP Control Panel
+
+  Does Redis show green status and "Running"?
+
+  If YES → Go to FIX #3
+  If NO  → Click "Start" next to Redis
+
+================================================================================
+                          QUICK FIXES
+================================================================================
+
+FIX #1: API Not Running (MOST COMMON)
+
+  Action:
+    1. Open NEW terminal window
+    2. Run this:
+       cd apps/api
+       npm run dev:api
+    3. Wait for message: "Server listening on port 3001"
+    4. Leave this terminal open
+
+  Then:
+    - Go back to app
+    - Try sending OTP again
+    - You should see the green test code box
+
+  Status: This fixes ~80% of OTP errors
+
+
+FIX #2: MySQL Not Running
+
+  Action:
+    1. Open XAMPP Control Panel
+    2. Find "MySQL" row
+    3. Click "Start" button next to it
+    4. Wait for green status
+
+  Then:
+    - Go back to Terminal 1 (API)
+    - Press Ctrl+C to stop it
+    - Run: npm run dev:api
+    - Wait for "Database connected"
+
+  Status: This fixes database errors
+
+
+FIX #3: Redis Not Running
+
+  Action:
+    1. Open XAMPP Control Panel
+    2. Find "Redis" row
+    3. Click "Start" button next to it
+    4. Wait for green status
+
+  Then:
+    - Go back to Terminal 1 (API)
+    - Press Ctrl+C to stop it
+    - Run: npm run dev:api
+    - Wait for "Redis connected"
+
+  Status: This fixes Redis errors
+
+
+FIX #4: .env Missing or Wrong
+
+  Action:
+    1. Check project root for .env file
+    2. If missing: Copy from .env.example
+    3. Verify it has:
+       - DATABASE_URL=mysql://root:@localhost:3306/toriapp_dev
+       - REDIS_URL=redis://localhost:6379
+       - TERMII_API_KEY=<your-key>
+       - JWT_PRIVATE_KEY=<base64>
+       - JWT_PUBLIC_KEY=<base64>
+
+  Then:
+    - Restart API: npm run dev:api
+
+  Status: This fixes configuration errors
+
+================================================================================
+                       STARTUP CHECKLIST
+================================================================================
+
+Before testing OTP flow, verify THIS EXACT ORDER:
+
+1. XAMPP Control Panel
+   [ ] MySQL is running (green indicator)
+   [ ] Redis is running (green indicator)
+
+2. Terminal 1 (API Server)
+   [ ] Open terminal
+   [ ] Run: cd apps/api && npm run dev:api
+   [ ] Wait for: "Server listening on port 3001"
+   [ ] Leave open
+
+3. Terminal 2 (Mobile App)
+   [ ] Open NEW terminal
+   [ ] Run: cd apps/mobile && npm run dev
+   [ ] Wait for: "Ready on https://..."
+   [ ] Leave open
+
+4. Mobile App (Expo Go)
+   [ ] Scan QR code with Expo Go
+   [ ] See language selection screen
+
+5. Test OTP
+   [ ] Click Continue
+   [ ] Enter phone: 080 1234 5678
+   [ ] Click "Send OTP"
+   [ ] See green test code box
+   [ ] Copy code and submit
+
+ALL STEPS COMPLETE = ✅ OTP works!
+
+================================================================================
+                      IF STILL NOT WORKING
+================================================================================
+
+Step 1: Check API Terminal for Error Messages
+  Look for lines starting with "ERROR" or "error"
+  Common ones:
+    - "ECONNREFUSED" → MySQL or Redis not running
+    - "DATABASE error" → Wrong DB credentials
+    - "TERMII_API_KEY" → Missing in .env
+
+Step 2: Check Phone Number Format
+  Should be: +2348012345678 or 08012345678
+  (App auto-converts, but double-check)
+
+Step 3: Test API Directly
+  Open new terminal and run:
+  curl -X POST http://localhost:3001/auth/request-otp \
+    -H "Content-Type: application/json" \
+    -d '{"phone": "+2348012345678"}'
+
+  If this works → API is fine, mobile app has issue
+  If this fails → API has issue, check FIX #1-4 above
+
+Step 4: Full Reset
+  npm run clean
+  npm install
+  npm run dev:api      (Terminal 1)
+  npm run dev:mobile   (Terminal 2)
+
+================================================================================
+                       EXPECTED FLOW
+================================================================================
+
+WHAT YOU'LL SEE (After Fixes):
+
+1. Phone Entry Screen
+2. Enter: 080 1234 5678
+3. Click "Send OTP"
+4. Loading...
+5. ✓ OTP Screen appears with GREEN BOX showing code
+6. Tap "Copy Code"
+7. Code auto-fills
+8. Auto-submits
+9. ✓ Chat Home appears
+
+If you see step 5 (green OTP code box) → Everything is working!
+
+================================================================================
+                        MOST LIKELY CAUSE
+================================================================================
+
+You probably only started the MOBILE app, not the API.
+
+Check:
+  Terminal 1: Is it showing "Server listening on port 3001"?
+
+  If NO → Run this:
+    cd apps/api
+    npm run dev:api
+
+  Then try OTP again in the app.
+
+This fixes ~95% of OTP errors!
+
+================================================================================
+                          SUMMARY
+================================================================================
+
+OTP Error = API Call Failed
+
+Most likely: API not running
+
+Quick fix:
+  Terminal 1: cd apps/api && npm run dev:api
+  Then: Try OTP again in app
+
+Expected: Green box with test OTP code appears
+
+If still fails: Follow FIX #2-4 above
+
+================================================================================
