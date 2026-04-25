@@ -2,6 +2,7 @@ import { eq, desc, and } from 'drizzle-orm';
 import { randomUUID, createHmac } from 'crypto';
 import { db } from '../../db';
 import { wallets, transactions, users } from '../../db/schema';
+import { notifyPaymentReceived } from '../../services/notifications';
 
 // ─── Wallet bootstrap ─────────────────────────────────────────────────────────
 
@@ -129,6 +130,14 @@ export async function sendMoney(
       },
     };
   });
+
+  // Send push notification to recipient (non-blocking)
+  notifyPaymentReceived(
+    recipientId,
+    creditId,
+    amountKobo,
+    senderWallet.id
+  ).catch((err) => console.error('[Wallet] Failed to send payment notification:', err));
 
   return result;
 }

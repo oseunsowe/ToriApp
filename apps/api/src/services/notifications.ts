@@ -77,15 +77,24 @@ export async function notifyMessageReceived(
  */
 export async function notifyPaymentReceived(
   recipientId: string,
-  senderName: string,
-  amountNgn: string,
+  transactionId: string,
+  amountKobo: number,
+  senderId: string,
 ): Promise<void> {
-  const body = `Received ₦${amountNgn} from ${senderName}`;
-  const title = '💸 Payment Received';
+  try {
+    // Fetch sender info
+    const sender = await db.select({ displayName: users.displayName }).from(users).where(eq(users.id, senderId)).limit(1);
+    const senderName = sender[0]?.displayName ?? 'Someone';
+    const amountNgn = (amountKobo / 100).toFixed(2);
 
-  // For now, use a dummy transactionId (could be enhanced to pass real ID)
-  await sendPushNotification(recipientId, title, body, {
-    type: 'payment',
-    transactionId: 'pending',
-  });
+    const body = `Received ₦${amountNgn} from ${senderName}`;
+    const title = '💸 Payment Received';
+
+    await sendPushNotification(recipientId, title, body, {
+      type: 'payment',
+      transactionId,
+    });
+  } catch (err) {
+    console.error('[Notifications] Failed to notify payment:', err);
+  }
 }
