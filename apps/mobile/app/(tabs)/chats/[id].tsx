@@ -13,7 +13,12 @@ import {
   Pressable,
   KeyboardAvoidingView,
   Platform,
+  Image,
+  Modal,
+  FlatList,
 } from 'react-native';
+import * as ImagePicker from 'expo-image-picker';
+import * as DocumentPicker from 'expo-document-picker';
 // TODO: Re-enable keyboard controller when compatible with SDK 54
 // import { KeyboardProvider, KeyboardStickyView } from 'react-native-keyboard-controller';
 import {
@@ -24,7 +29,6 @@ import { SendMoneySheet } from '../../../src/components/chat/SendMoneySheet';
 import { VoiceNoteRecorder, MicButton } from '../../../src/components/chat/VoiceNoteRecorder';
 import { VoiceNotePlayer } from '../../../src/components/chat/VoiceNotePlayer';
 import { Avatar } from '../../../src/components/ui/Avatar';
-import { FlashList } from '@shopify/flash-list';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useQuery } from '@tanstack/react-query';
@@ -91,6 +95,10 @@ const MessageBubble = React.memo(function MessageBubble({
           <Text style={styles.deletedText}>🚫 Message deleted</Text>
         ) : msg.type === 'voice_note' ? (
           <VoiceNoteBubble msg={msg} isOwn={isOwn} />
+        ) : msg.type === 'image' ? (
+          <MediaBubble msg={msg} type="image" />
+        ) : msg.type === 'document' ? (
+          <MediaBubble msg={msg} type="document" />
         ) : msg.type === 'payment' ? (
           <PaymentBubble msg={msg} />
         ) : (
@@ -168,6 +176,30 @@ function PaymentBubble({ msg }: { msg: LocalMessage }) {
   );
 }
 
+function MediaBubble({ msg, type }: { msg: LocalMessage; type: 'image' | 'document' }) {
+  let url = msg.mediaUrl ?? '';
+  try {
+    const parsed = JSON.parse(msg.text ?? '{}');
+    url = parsed.url ?? url;
+  } catch {}
+
+  if (type === 'image') {
+    return (
+      <Image
+        source={{ uri: url }}
+        style={styles.mediaBubbleImage}
+      />
+    );
+  }
+
+  return (
+    <View style={styles.documentBubble}>
+      <Text style={styles.documentBubbleIcon}>📄</Text>
+      <Text style={styles.documentBubbleText}>Document</Text>
+    </View>
+  );
+}
+
 // ─── Typing indicator ─────────────────────────────────────────────────────────
 
 function TypingIndicator({ conversationId }: { conversationId: string }) {
@@ -216,7 +248,11 @@ function SmartReplyChips({
 
 export default function ConversationScreen() {
   const insets = useSafeAreaInsets();
-  const { id: conversationId } = useLocalSearchParams<{ id: string }>();
+  const routeParams = useLocalSearchParams<{ id?: string | string[] }>();
+  const conversationId = Array.isArray(routeParams.id)
+    ? (routeParams.id[0] ?? '')
+    : (routeParams.id ?? '');
+  const hasConversationId = conversationId.length > 0;
   const myUserId = useAuthStore((s) => s.user?.id ?? '');
   const lang = useAuthStore((s) => s.language) as AppLanguage;
 
@@ -226,6 +262,9 @@ export default function ConversationScreen() {
   const [sendMoneyOpen, setSendMoneyOpen] = useState(false);
   const [isRecording, setIsRecording] = useState(false);
   const [isUploadingAudio, setIsUploadingAudio] = useState(false);
+  const [mediaPickerOpen, setMediaPickerOpen] = useState(false);
+  const [isUploadingMedia, setIsUploadingMedia] = useState(false);
+  const [selectedMedia, setSelectedMedia] = useState<{ type: 'image' | 'document'; uri: string; name?: string } | null>(null);
 
   const typingTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const isTypingRef = useRef(false);
@@ -246,6 +285,7 @@ export default function ConversationScreen() {
       }
       return res.data.data;
     },
+    enabled: hasConversationId,
   });
 
   usePresenceSubscription(peerId ? [peerId] : []);
@@ -258,15 +298,17 @@ export default function ConversationScreen() {
       conversationId,
       conversationType: 'direct',
       peerPublicKeyHex: peerPublicKey,
+      enabled: hasConversationId,
     });
 
   const { pickerState, openPicker, closePicker } = useEmojiPicker();
 
   // Mark conversation read on mount
   useEffect(() => {
+    if (!hasConversationId) return;
     useChatStore.getState().markConversationRead(conversationId);
     emitMessageAck('', conversationId);
-  }, [conversationId]);
+  }, [conversationId, hasConversationId]);
 
   // Typing debounce
   function handleInputChange(text: string) {
@@ -327,6 +369,55 @@ export default function ConversationScreen() {
     }
   }
 
+  async function handlePickImage() {
+    setMediaPickerOpen(false);
+    const result = await ImagePicker.launchImageLibraryAsync({
+      mediaTypes: ImagePicker.MediaTypeOptions.Images,
+      allowsEditing: false,
+      aspect: [4, 3],
+      quality: 0.8,
+    });
+    if (!result.canceled) {
+      setSelectedMedia({ type: 'image', uri: result.assets[0].uri });
+    }
+  }
+
+  async function handlePickDocument() {
+    setMediaPickerOpen(false);
+    const result = await DocumentPicker.getDocumentAsync({ type: '*/*' });
+    if (!result.canceled && result.assets?.length) {
+      const pickedFile = result.assets[0];
+      setSelectedMedia({ type: 'document', uri: pickedFile.uri, name: pickedFile.name });
+    }
+  }
+
+  async function handleSendMedia() {
+    if (!selectedMedia || !peerPublicKey) return;
+    setIsUploadingMedia(true);
+    try {
+      const formData = new FormData();
+      formData.append('file', {
+        uri: selectedMedia.uri,
+        name: selectedMedia.name || `media.${selectedMedia.type === 'image' ? 'jpg' : 'pdf'}`,
+        type: selectedMedia.type === 'image' ? 'image/jpeg' : 'application/pdf',
+      } as any);
+      const uploadRes = await api.post<{ data: { url: string } }>(
+        `/media/upload?conversationId=${conversationId}`,
+        formData,
+        { headers: { 'Content-Type': 'multipart/form-data' } }
+      );
+      const url = uploadRes.data.data.url;
+      const metadata = JSON.stringify({ url, type: selectedMedia.type });
+      const ciphertext = await encrypt(metadata, peerPublicKey);
+      await sendMessage({ ciphertext, plaintext: `[${selectedMedia.type === 'image' ? '📷' : '📄'} ${selectedMedia.type}]`, type: selectedMedia.type });
+      setSelectedMedia(null);
+    } catch (err) {
+      console.error('[Media] Upload/send failed:', err);
+    } finally {
+      setIsUploadingMedia(false);
+    }
+  }
+
   // Build items with date separators
   interface Item {
     type: 'message' | 'separator';
@@ -360,7 +451,9 @@ export default function ConversationScreen() {
     }
     const msg = item.msg!;
     const isOwn = msg.senderId === myUserId;
-    const nextMsg = visible[index - 1]; // FlashList inverted
+    // Inverted list: next item in list is the previous message in time
+    const nextItem = index + 1 < items.length ? items[index + 1] : null;
+    const nextMsg = nextItem?.type === 'message' ? nextItem.msg : null;
     const showAvatar = !nextMsg || !isSameCluster(msg, nextMsg);
     return (
       <MessageBubble
@@ -372,7 +465,7 @@ export default function ConversationScreen() {
         }
       />
     );
-  }, [myUserId, messages, openPicker]);
+  }, [myUserId, items, openPicker]);
 
   const convo = useChatStore((s) => s.conversations.find((c) => c.id === conversationId));
   const convoName = convo?.name ?? 'Chat';
@@ -383,8 +476,8 @@ export default function ConversationScreen() {
       behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
       keyboardVerticalOffset={insets.top}
     >
-        {/* Header */}
-        <View style={styles.header}>
+      {/* Header */}
+      <View style={styles.header}>
           <TouchableOpacity onPress={() => router.back()} style={styles.backBtn}>
             <Text style={styles.backBtnText}>←</Text>
           </TouchableOpacity>
@@ -418,13 +511,12 @@ export default function ConversationScreen() {
             <ActivityIndicator color="#00C896" />
           </View>
         ) : (
-          <FlashList
+          <FlatList
             data={items}
             renderItem={renderItem}
-            estimatedItemSize={60}
             keyExtractor={(item) => item.key}
             inverted
-            onEndReached={hasNextPage ? loadMore : undefined}
+            onEndReached={hasNextPage ? () => { void loadMore(); } : undefined}
             onEndReachedThreshold={0.3}
             contentContainerStyle={styles.listContent}
           />
@@ -445,30 +537,30 @@ export default function ConversationScreen() {
 
       {/* Input bar */}
       <View style={[styles.inputBar, { paddingBottom: insets.bottom + 8 }]}>
-        <TouchableOpacity style={styles.attachBtn}>
-            <Text style={styles.attachBtnText}>📎</Text>
-          </TouchableOpacity>
+        <TouchableOpacity style={styles.attachBtn} onPress={() => setMediaPickerOpen(true)}>
+          <Text style={styles.attachBtnText}>📎</Text>
+        </TouchableOpacity>
 
-          <View style={styles.inputWrap}>
-            <TextInput
-              style={styles.input}
-              placeholder="Shele? Type your Tori..."
-              placeholderTextColor="#555555"
-              value={inputText}
-              onChangeText={handleInputChange}
-              multiline
-              maxLength={4096}
-              returnKeyType="default"
-            />
-          </View>
+        <View style={styles.inputWrap}>
+          <TextInput
+            style={styles.input}
+            placeholder="Shele? Type your Tori..."
+            placeholderTextColor="#555555"
+            value={inputText}
+            onChangeText={handleInputChange}
+            multiline
+            maxLength={4096}
+            returnKeyType="default"
+          />
+        </View>
 
-          {/* ₦ send money button */}
-          <TouchableOpacity
-            style={styles.nairaBtn}
-            onPress={() => setSendMoneyOpen(true)}
-          >
-            <Text style={styles.nairaBtnText}>₦</Text>
-          </TouchableOpacity>
+        {/* ₦ send money button */}
+        <TouchableOpacity
+          style={styles.nairaBtn}
+          onPress={() => setSendMoneyOpen(true)}
+        >
+          <Text style={styles.nairaBtnText}>₦</Text>
+        </TouchableOpacity>
 
           {inputText.trim() ? (
             <TouchableOpacity
@@ -483,11 +575,13 @@ export default function ConversationScreen() {
               )}
             </TouchableOpacity>
           ) : isUploadingAudio ? (
-            <ActivityIndicator color="#00C896" />
+            <View style={styles.voiceBtn}>
+              <ActivityIndicator size="small" color="#00C896" />
+            </View>
           ) : (
-            <MicButton
-              onHoldStart={() => setIsRecording(true)}
-            />
+            <View style={styles.voiceBtn}>
+              <MicButton onHoldStart={() => setIsRecording(true)} />
+            </View>
           )}
       </View>
 
@@ -527,6 +621,76 @@ export default function ConversationScreen() {
         }}
         onDismiss={closePicker}
       />
+
+      {/* Media picker — image/document selection */}
+      <Modal
+        visible={mediaPickerOpen && !selectedMedia}
+        animationType="slide"
+        transparent
+        onRequestClose={() => setMediaPickerOpen(false)}
+      >
+        <View style={styles.mediaModalOverlay}>
+          <View style={styles.mediaModalContent}>
+            <View style={styles.mediaModalHeader}>
+              <Text style={styles.mediaModalTitle}>Send Media</Text>
+              <TouchableOpacity onPress={() => setMediaPickerOpen(false)}>
+                <Text style={styles.mediaModalClose}>✕</Text>
+              </TouchableOpacity>
+            </View>
+            <View style={styles.mediaPickerOptions}>
+              <TouchableOpacity style={styles.mediaOption} onPress={handlePickImage}>
+                <Text style={styles.mediaOptionIcon}>📷</Text>
+                <Text style={styles.mediaOptionText}>Photo</Text>
+              </TouchableOpacity>
+              <TouchableOpacity style={styles.mediaOption} onPress={handlePickDocument}>
+                <Text style={styles.mediaOptionIcon}>📄</Text>
+                <Text style={styles.mediaOptionText}>Document</Text>
+              </TouchableOpacity>
+            </View>
+          </View>
+        </View>
+      </Modal>
+
+      {/* Media preview — before sending */}
+      {selectedMedia && (
+        <Modal visible animationType="fade" transparent>
+          <View style={styles.previewOverlay}>
+            <View style={styles.previewContent}>
+              <TouchableOpacity
+                style={styles.previewClose}
+                onPress={() => setSelectedMedia(null)}
+              >
+                <Text style={styles.previewCloseText}>✕</Text>
+              </TouchableOpacity>
+              {selectedMedia.type === 'image' && (
+                <Image
+                  source={{ uri: selectedMedia.uri }}
+                  style={styles.previewImage}
+                />
+              )}
+              {selectedMedia.type === 'document' && (
+                <View style={styles.documentPreview}>
+                  <Text style={styles.documentIcon}>📄</Text>
+                  <Text style={styles.documentName} numberOfLines={2}>
+                    {selectedMedia.name}
+                  </Text>
+                </View>
+              )}
+              <TouchableOpacity
+                style={styles.previewSendBtn}
+                onPress={handleSendMedia}
+                disabled={isUploadingMedia}
+              >
+                {isUploadingMedia ? (
+                  <ActivityIndicator color="#0D0D0D" />
+                ) : (
+                  <Text style={styles.previewSendBtnText}>Send</Text>
+                )}
+              </TouchableOpacity>
+            </View>
+          </View>
+        </Modal>
+      )}
     </KeyboardAvoidingView>
   );
 }
@@ -859,5 +1023,139 @@ const styles = StyleSheet.create({
   },
   voiceBtnText: {
     fontSize: 20,
+  },
+
+  // Media picker modal
+  mediaModalOverlay: {
+    flex: 1,
+    backgroundColor: 'rgba(0, 0, 0, 0.8)',
+    justifyContent: 'flex-end',
+  },
+  mediaModalContent: {
+    backgroundColor: '#0D0D0D',
+    borderTopLeftRadius: 20,
+    borderTopRightRadius: 20,
+    paddingHorizontal: 20,
+    paddingTop: 16,
+    paddingBottom: 30,
+  },
+  mediaModalHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginBottom: 20,
+  },
+  mediaModalTitle: {
+    fontFamily: 'Syne_700Bold',
+    fontSize: 18,
+    color: '#FFFFFF',
+  },
+  mediaModalClose: {
+    fontSize: 24,
+    color: '#FFFFFF',
+  },
+  mediaPickerOptions: {
+    flexDirection: 'row',
+    gap: 16,
+  },
+  mediaOption: {
+    flex: 1,
+    alignItems: 'center',
+    padding: 20,
+    backgroundColor: '#1A1A1A',
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: '#2A2A2A',
+  },
+  mediaOptionIcon: {
+    fontSize: 40,
+    marginBottom: 8,
+  },
+  mediaOptionText: {
+    fontFamily: 'DMSans_500Medium',
+    fontSize: 14,
+    color: '#FFFFFF',
+  },
+
+  // Media preview
+  previewOverlay: {
+    flex: 1,
+    backgroundColor: 'rgba(0, 0, 0, 0.95)',
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  previewContent: {
+    width: '85%',
+    backgroundColor: '#1A1A1A',
+    borderRadius: 16,
+    overflow: 'hidden',
+  },
+  previewClose: {
+    position: 'absolute',
+    top: 12,
+    right: 12,
+    zIndex: 10,
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    backgroundColor: 'rgba(0, 0, 0, 0.6)',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  previewCloseText: {
+    fontSize: 24,
+    color: '#FFFFFF',
+  },
+  previewImage: {
+    width: '100%',
+    height: 300,
+  },
+  documentPreview: {
+    padding: 24,
+    alignItems: 'center',
+  },
+  documentIcon: {
+    fontSize: 48,
+    marginBottom: 12,
+  },
+  documentName: {
+    fontFamily: 'DMSans_500Medium',
+    fontSize: 14,
+    color: '#FFFFFF',
+    textAlign: 'center',
+    marginBottom: 16,
+  },
+  previewSendBtn: {
+    backgroundColor: '#00C896',
+    paddingVertical: 12,
+    alignItems: 'center',
+  },
+  previewSendBtnText: {
+    fontFamily: 'DMSans_600SemiBold',
+    fontSize: 16,
+    color: '#0D0D0D',
+  },
+
+  // Media bubbles
+  mediaBubbleImage: {
+    width: 240,
+    height: 240,
+    borderRadius: 12,
+    marginBottom: 4,
+  },
+  documentBubble: {
+    width: 200,
+    paddingVertical: 16,
+    paddingHorizontal: 12,
+    alignItems: 'center',
+    gap: 8,
+  },
+  documentBubbleIcon: {
+    fontSize: 32,
+  },
+  documentBubbleText: {
+    fontFamily: 'DMSans_500Medium',
+    fontSize: 12,
+    color: '#555555',
   },
 });

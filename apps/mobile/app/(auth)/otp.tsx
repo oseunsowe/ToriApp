@@ -1,8 +1,3 @@
-/**
- * OTP Verification screen
- * 6-digit code, 60s countdown, resend, auto-submit on complete
- * Dev mode: shows test OTP and auto-fill button
- */
 import { useState, useEffect, useRef, useCallback } from 'react';
 import {
   View,
@@ -14,11 +9,12 @@ import {
 } from 'react-native';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { ArrowLeft, FlaskConical } from 'lucide-react-native';
 import { api } from '../../src/services/api';
 import { saveTokens } from '../../src/services/keychain';
 import { syncPushToken } from '../../src/services/notifications';
 import { useAuthStore } from '../../src/stores/authStore';
-import type { ApiResponse } from '@toriapp/shared';
+import type { ApiResponse, Language } from '@toriapp/shared';
 
 const OTP_LENGTH = 6;
 const RESEND_COOLDOWN = 60;
@@ -48,6 +44,7 @@ export default function OtpScreen() {
   const lang = useAuthStore((s) => s.language);
   const login = useAuthStore((s) => s.login);
   const isPidgin = lang === 'pcm';
+  const canSkipOtp = __DEV__;
 
   const [otp, setOtp] = useState('');
   const [error, setError] = useState('');
@@ -55,10 +52,9 @@ export default function OtpScreen() {
   const [resendTimer, setResendTimer] = useState(RESEND_COOLDOWN);
   const inputRef = useRef<TextInput>(null);
 
-  // Countdown timer
   useEffect(() => {
     if (resendTimer <= 0) return;
-    const id = setTimeout(() => setResendTimer((t) => t - 1), 1000);
+    const id = setTimeout(() => setResendTimer((timer) => timer - 1), 1000);
     return () => clearTimeout(id);
   }, [resendTimer]);
 
@@ -69,56 +65,30 @@ export default function OtpScreen() {
       setLoading(true);
 
       try {
-        // Call API to verify OTP
         const res = await api.post<ApiResponse<VerifyResponse>>('/auth/phone/verify-otp', {
           phone,
           otp: code,
         });
 
-        const { accessToken, refreshToken, isNewUser, user } = res.data.data!;
+        const { accessToken, refreshToken, user } = res.data.data!;
+        await saveTokens(accessToken, refreshToken);
 
-        // Save tokens to secure storage with proper error handling
-        try {
-          await saveTokens(accessToken, refreshToken);
-          console.log('[OTP] ✓ Tokens saved to secure storage');
-        } catch (tokenErr) {
-          console.error('[OTP] Failed to save tokens:', tokenErr);
-          setError(
-            isPidgin
-              ? 'We no fit save your login. Try again.'
-              : 'Failed to save login. Please try again.'
-          );
-          setLoading(false);
-          return;
-        }
-
-        // Save auth state to storage and update store
         await login(accessToken, {
           id: user.id,
           username: user.username,
           displayName: user.displayName,
           avatarUrl: user.avatarUrl,
-          language: user.language as any,
+          language: user.language as Language,
           phoneMasked: user.phoneMasked,
         });
 
-        // Register push token in background (non-blocking)
         syncPushToken().catch(() => undefined);
-
-        // Wait for Zustand persist middleware to write to disk (100ms buffer)
-        await new Promise((resolve) => setTimeout(resolve, 100));
-
-        // Navigate to root which will redirect based on auth state
-        // Root index will see isAuthenticated=true and send to /(tabs)/chats
-        console.log('[OTP] ✓ OTP verified, navigating to root...');
-        router.replace('/');
+        router.replace('/(tabs)/chats');
       } catch (err: any) {
         const msg = err?.response?.data?.error?.message;
         setError(
           msg ??
-            (isPidgin
-              ? 'Wrong code. Check am and try again.'
-              : 'Incorrect code. Please try again.')
+            (isPidgin ? 'Wrong code. Check am and try again.' : 'Incorrect code. Please try again.')
         );
         setOtp('');
         inputRef.current?.focus();
@@ -126,71 +96,104 @@ export default function OtpScreen() {
         setLoading(false);
       }
     },
-    [phone, isPidgin, lang, phoneMasked, login]
+    [phone, login, isPidgin]
   );
 
-  // Auto-submit when OTP is complete (6 digits)
-  useEffect(() => {
-    if (otp.length === OTP_LENGTH && !loading) {
-      verify(otp);
+  const handleSkipOtp = useCallback(async () => {
+    if (!canSkipOtp || loading) return;
+    setError('');
+
+    if (devOtp) {
+      verify(devOtp);
+      return;
     }
+
+    setLoading(true);
+    try {
+      const devAccessToken = 'dev-skip-access-token';
+      const devRefreshToken = 'dev-skip-refresh-token';
+      await saveTokens(devAccessToken, devRefreshToken);
+
+      await login(devAccessToken, {
+        id: `dev-${String(phone ?? 'user')}`,
+        username: 'dev-user',
+        displayName: 'Dev User',
+        language: (lang ?? 'en') as Language,
+        phoneMasked: String(phoneMasked ?? phone ?? '08000000000'),
+      });
+
+      syncPushToken().catch(() => undefined);
+      router.replace('/(tabs)/chats');
+    } catch {
+      setError(isPidgin ? 'Skip no work. Try again.' : 'Skip failed. Please try again.');
+    } finally {
+      setLoading(false);
+    }
+  }, [canSkipOtp, loading, devOtp, verify, phone, phoneMasked, lang, login, isPidgin]);
+
+  useEffect(() => {
+    if (otp.length === OTP_LENGTH && !loading) verify(otp);
   }, [otp, verify, loading]);
 
   function handleChange(text: string) {
     const digits = text.replace(/\D/g, '').slice(0, OTP_LENGTH);
     setOtp(digits);
     setError('');
-    if (digits.length === OTP_LENGTH) verify(digits);
   }
 
   async function handleResend() {
     if (resendTimer > 0) return;
     try {
-      await api.post('/auth/request-otp', { phone });
+      await api.post('/auth/phone/request-otp', { phone });
       setResendTimer(RESEND_COOLDOWN);
       setOtp('');
       setError('');
     } catch {
-      // Silent — user can try again
+      setError(isPidgin ? 'Resend no work now.' : 'Unable to resend code right now.');
     }
   }
 
-  // Render OTP boxes from hidden input value
-  const boxes = Array.from({ length: OTP_LENGTH }, (_, i) => otp[i] ?? '');
+  const boxes = Array.from({ length: OTP_LENGTH }, (_, index) => otp[index] ?? '');
 
   return (
     <View style={[styles.container, { paddingTop: insets.top + 16 }]}>
       <TouchableOpacity onPress={() => router.back()} style={styles.back}>
-        <Text style={styles.backText}>←</Text>
+        <ArrowLeft size={22} color="#FFFFFF" strokeWidth={2.2} />
       </TouchableOpacity>
 
-      <Text style={styles.headline}>
-        {isPidgin ? 'Enter the code 🔢' : 'Enter verification code'}
-      </Text>
+      <Text style={styles.headline}>{isPidgin ? 'Enter the code' : 'Enter verification code'}</Text>
       <Text style={styles.subtext}>
-        {isPidgin
-          ? `We don send 6-digit code go ${phoneMasked}`
-          : `We sent a 6-digit code to ${phoneMasked}`}
+        {isPidgin ? `We don send 6-digit code go ${phoneMasked}` : `We sent a 6-digit code to ${phoneMasked}`}
       </Text>
 
-      {/* Dev Mode: Show Generated OTP Code */}
       {devOtp && (
         <View style={styles.devModeBox}>
-          <Text style={styles.devModeLabel}>🧪 DEV TEST CODE</Text>
+          <View style={styles.devModeHeader}>
+            <FlaskConical size={14} color="#00C853" strokeWidth={2.2} />
+            <Text style={styles.devModeLabel}>Dev Test Code</Text>
+          </View>
           <Text style={styles.devModeCode}>{devOtp.split('').join(' ')}</Text>
-          <TouchableOpacity
-            style={styles.devModeCopyBtn}
-            onPress={() => {
-              setOtp(devOtp);
-              inputRef.current?.focus();
-            }}
-          >
-            <Text style={styles.devModeCopyText}>Copy & Fill</Text>
-          </TouchableOpacity>
+          <View style={styles.devModeButtons}>
+            <TouchableOpacity
+              style={[styles.devModeCopyBtn, { flex: 1 }]}
+              onPress={() => {
+                setOtp(devOtp);
+                inputRef.current?.focus();
+              }}
+            >
+              <Text style={styles.devModeCopyText}>Copy and Fill</Text>
+            </TouchableOpacity>
+            <TouchableOpacity
+              style={[styles.devModeSkipBtn, { flex: 1 }]}
+              onPress={handleSkipOtp}
+              disabled={loading}
+            >
+              <Text style={styles.devModeSkipText}>Skip OTP</Text>
+            </TouchableOpacity>
+          </View>
         </View>
       )}
 
-      {/* Hidden text input + visual OTP boxes */}
       <View style={styles.otpWrap}>
         <TextInput
           ref={inputRef}
@@ -203,18 +206,18 @@ export default function OtpScreen() {
           caretHidden
         />
         <View style={styles.boxRow} pointerEvents="none">
-          {boxes.map((digit, i) => (
+          {boxes.map((digit, index) => (
             <View
-              key={i}
+              key={index}
               style={[
                 styles.box,
                 digit ? styles.boxFilled : null,
                 error ? styles.boxError : null,
-                otp.length === i && !error ? styles.boxActive : null,
+                otp.length === index && !error ? styles.boxActive : null,
               ]}
             >
               {loading && otp.length === OTP_LENGTH ? (
-                i === 2 ? <ActivityIndicator size="small" color="#00C896" /> : null
+                index === 2 ? <ActivityIndicator size="small" color="#00C896" /> : null
               ) : (
                 <Text style={styles.boxText}>{digit}</Text>
               )}
@@ -223,24 +226,22 @@ export default function OtpScreen() {
         </View>
       </View>
 
-      {/* Error */}
       {!!error && <Text style={styles.errorText}>{error}</Text>}
 
-      {/* Resend */}
       <View style={styles.resendRow}>
-        <Text style={styles.resendLabel}>
-          {isPidgin ? "You no receive am?" : "Didn't receive it?"}
-        </Text>
+        <Text style={styles.resendLabel}>{isPidgin ? 'You no receive am?' : "Didn't receive it?"}</Text>
         <TouchableOpacity onPress={handleResend} disabled={resendTimer > 0}>
           <Text style={[styles.resendBtn, resendTimer > 0 && styles.resendDisabled]}>
-            {resendTimer > 0
-              ? `Resend in ${resendTimer}s`
-              : isPidgin
-              ? 'Send again'
-              : 'Resend'}
+            {resendTimer > 0 ? `Resend in ${resendTimer}s` : isPidgin ? 'Send again' : 'Resend'}
           </Text>
         </TouchableOpacity>
       </View>
+
+      {canSkipOtp && (
+        <TouchableOpacity style={styles.skipOtpBtn} onPress={handleSkipOtp} disabled={loading}>
+          <Text style={styles.skipOtpText}>Skip OTP (Dev)</Text>
+        </TouchableOpacity>
+      )}
     </View>
   );
 }
@@ -251,8 +252,10 @@ const styles = StyleSheet.create({
     backgroundColor: '#0D0D0D',
     paddingHorizontal: 24,
   },
-  back: { marginBottom: 32 },
-  backText: { color: '#FFFFFF', fontSize: 24 },
+  back: {
+    marginBottom: 32,
+    alignSelf: 'flex-start',
+  },
   headline: {
     fontFamily: 'Syne_700Bold',
     fontSize: 24,
@@ -336,11 +339,16 @@ const styles = StyleSheet.create({
     marginVertical: 24,
     paddingHorizontal: 16,
     paddingVertical: 16,
-    backgroundColor: '#1a2e1a',
+    backgroundColor: '#1A2E1A',
     borderRadius: 12,
     borderWidth: 1.5,
     borderColor: '#00C853',
     gap: 12,
+  },
+  devModeHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
   },
   devModeLabel: {
     fontFamily: 'DMSans_600SemiBold',
@@ -367,5 +375,35 @@ const styles = StyleSheet.create({
     fontFamily: 'DMSans_600SemiBold',
     fontSize: 13,
     color: '#0D0D0D',
+  },
+  devModeButtons: {
+    flexDirection: 'row',
+    gap: 8,
+    marginTop: 8,
+  },
+  devModeSkipBtn: {
+    backgroundColor: '#FF6B6B',
+    paddingVertical: 10,
+    borderRadius: 8,
+    alignItems: 'center',
+  },
+  devModeSkipText: {
+    fontFamily: 'DMSans_600SemiBold',
+    fontSize: 13,
+    color: '#FFFFFF',
+  },
+  skipOtpBtn: {
+    marginTop: 18,
+    alignSelf: 'center',
+    borderWidth: 1,
+    borderColor: '#3A3A3A',
+    borderRadius: 10,
+    paddingHorizontal: 14,
+    paddingVertical: 10,
+  },
+  skipOtpText: {
+    fontFamily: 'DMSans_600SemiBold',
+    fontSize: 13,
+    color: '#BBBBBB',
   },
 });

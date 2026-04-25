@@ -26,6 +26,28 @@ const OTP_MAX_REQUESTS = 3;
 const ACCESS_TOKEN_TTL = '15m';
 const REFRESH_TOKEN_TTL_DAYS = 30;
 
+// In-memory rate limiting fallback for when Redis is unavailable
+interface RateLimitEntry {
+  count: number;
+  expiresAt: number;
+}
+const inMemoryRateLimit = new Map<string, RateLimitEntry>();
+
+// Clean up expired rate limit entries every 10 minutes
+setInterval(() => {
+  const now = Date.now();
+  let count = 0;
+  for (const [key, entry] of inMemoryRateLimit.entries()) {
+    if (now > entry.expiresAt) {
+      inMemoryRateLimit.delete(key);
+      count++;
+    }
+  }
+  if (count > 0) {
+    console.log(`[RateLimit] Cleaned up ${count} expired entries`);
+  }
+}, 10 * 60 * 1000);
+
 // ─── JWT helpers ──────────────────────────────────────────────────────────────
 
 function getJwtKeys() {
@@ -82,21 +104,50 @@ function hashPhone_sync(phone: string): string {
   return createHash('sha256').update(phone).digest('hex');
 }
 
+// Rate limiting with Redis fallback to in-memory
+async function checkOtpRateLimit(phone: string): Promise<void> {
+  const rateKey = otpRateKey(phone);
+
+  try {
+    // Try Redis first
+    const requestCount = await redis.incr(rateKey);
+    if (requestCount === 1) {
+      await redis.expire(rateKey, OTP_RATE_LIMIT_WINDOW);
+    }
+    if (requestCount > OTP_MAX_REQUESTS) {
+      const ttl = await redis.ttl(rateKey);
+      throw new RateLimitError(`Too many OTP requests. Try again in ${Math.ceil(ttl / 60)} minutes.`);
+    }
+  } catch (err) {
+    // Redis failed, use in-memory fallback
+    console.warn(`[RateLimit] Redis unavailable, using in-memory fallback for ${rateKey}`);
+    const now = Date.now();
+    const entry = inMemoryRateLimit.get(rateKey);
+
+    if (entry && now <= entry.expiresAt) {
+      // Entry still valid
+      entry.count++;
+      if (entry.count > OTP_MAX_REQUESTS) {
+        const minutesLeft = Math.ceil((entry.expiresAt - now) / 60000);
+        throw new RateLimitError(`Too many OTP requests. Try again in ${minutesLeft} minutes.`);
+      }
+    } else {
+      // Create new entry
+      inMemoryRateLimit.set(rateKey, {
+        count: 1,
+        expiresAt: now + OTP_RATE_LIMIT_WINDOW * 1000,
+      });
+    }
+  }
+}
+
 // ─── Phone OTP flow ───────────────────────────────────────────────────────────
 
 export async function requestOtp(input: RequestOtpInput) {
   const phone = normalizeNigerianPhone(input.phone);
-  const rateKey = otpRateKey(phone);
 
-  // Rate limit: max 3 requests per 10 minutes
-  const requestCount = await redis.incr(rateKey);
-  if (requestCount === 1) {
-    await redis.expire(rateKey, OTP_RATE_LIMIT_WINDOW);
-  }
-  if (requestCount > OTP_MAX_REQUESTS) {
-    const ttl = await redis.ttl(rateKey);
-    throw new RateLimitError(`Too many OTP requests. Try again in ${Math.ceil(ttl / 60)} minutes.`);
-  }
+  // Check rate limit (with Redis fallback to in-memory)
+  await checkOtpRateLimit(phone);
 
   const otp = generateOtp();
   const otpHash = bcrypt.hashSync(otp, 10);
@@ -115,6 +166,46 @@ export async function requestOtp(input: RequestOtpInput) {
     phoneMasked: maskPhone(phone),
     devOtp: otp,
   };
+}
+
+// ─── DEV LOGIN (bypasses OTP) ─────────────────────────────────────────────────
+
+export async function devLogin(deviceInfo: DeviceInfo) {
+  const testPhone = '+2348095577705'; // Test phone number
+  const phoneHash = await hashPhone(testPhone);
+
+  // Find or create user
+  let user = await db.query.users.findFirst({
+    where: eq(users.phoneHash, phoneHash),
+  });
+
+  const isNewUser = !user;
+  if (!user) {
+    const userId = uuidv4();
+    await db.insert(users).values({
+      id: userId,
+      phoneHash,
+      phoneMasked: maskPhone(testPhone),
+      username: 'demo_user',
+      displayName: 'Demo User',
+      avatarUrl: 'https://images.unsplash.com/photo-1500648767791-00dcc994a43e?auto=format&fit=crop&w=400&q=80',
+      language: 'en',
+    });
+    // Create wallet immediately
+    await db.insert(wallets).values({
+      id: uuidv4(),
+      userId,
+      balanceKobo: 50000000, // ₦500,000 for testing
+    });
+    user = await db.query.users.findFirst({ where: eq(users.id, userId) });
+  }
+
+  if (!user) throw new Error('Failed to create user');
+
+  const tokens = await createSession(user.id, deviceInfo);
+  console.log('[DevLogin] ✓ Demo user logged in:', maskPhone(testPhone));
+
+  return { user, tokens, isNewUser };
 }
 
 export async function verifyOtp(input: VerifyOtpInput, deviceInfo: DeviceInfo) {

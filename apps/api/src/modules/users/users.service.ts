@@ -73,6 +73,7 @@ export async function searchUsers(query: string, requesterId: string) {
       id: users.id,
       username: users.username,
       displayName: users.displayName,
+      phoneMasked: users.phoneMasked,
       avatarUrl: users.avatarUrl,
     })
     .from(users)

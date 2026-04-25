@@ -7,16 +7,32 @@ import * as ctrl from './ai.controller';
 const router = Router();
 router.use(requireAuth);
 
+const inMemoryDailyCounts = new Map<string, { count: number; expiresAt: number }>();
+
 // ─── Daily limit (Redis-backed, per user, per day) ────────────────────────────
 
 async function dailyAILimit(req: Request, res: Response, next: NextFunction) {
   const userId = req.userId;
   const today = new Date().toISOString().split('T')[0]; // YYYY-MM-DD
   const key = `ai_limit:${userId}:${today}`;
+  let count = 0;
 
-  const count = await redis.incr(key);
-  if (count === 1) {
-    await redis.expire(key, 86400); // 24-hour TTL
+  try {
+    count = await redis.incr(key);
+    if (count === 1) {
+      await redis.expire(key, 86400); // 24-hour TTL
+    }
+  } catch (error) {
+    const now = Date.now();
+    const existing = inMemoryDailyCounts.get(key);
+    if (!existing || existing.expiresAt <= now) {
+      inMemoryDailyCounts.set(key, { count: 1, expiresAt: now + 24 * 60 * 60 * 1000 });
+      count = 1;
+    } else {
+      existing.count += 1;
+      count = existing.count;
+    }
+    console.warn('[AI] Redis daily limit unavailable, using in-memory fallback.', error);
   }
 
   if (count > 100) {
@@ -29,7 +45,7 @@ async function dailyAILimit(req: Request, res: Response, next: NextFunction) {
     });
   }
 
-  next();
+  return next();
 }
 
 // ─── Minute-level limits (express-rate-limit) ─────────────────────────────────

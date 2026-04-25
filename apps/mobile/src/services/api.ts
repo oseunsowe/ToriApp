@@ -1,8 +1,18 @@
 import axios, { type AxiosError } from 'axios';
+import Constants from 'expo-constants';
 import { getRefreshToken, saveTokens, clearTokens } from './keychain';
 import { useAuthStore } from '../stores/authStore';
 
-const BASE_URL = process.env.EXPO_PUBLIC_API_URL ?? 'http://10.0.2.2:3001'; // Android emulator localhost
+function resolveExpoHost(): string | null {
+  const expoConfigHostUri = (Constants.expoConfig as any)?.hostUri as string | undefined;
+  const manifestHostUri = (Constants as any)?.manifest2?.extra?.expoClient?.hostUri as string | undefined;
+  const hostUri = expoConfigHostUri ?? manifestHostUri;
+  if (!hostUri) return null;
+  return hostUri.split(':')[0] ?? null;
+}
+
+const fallbackHost = resolveExpoHost() ?? '192.168.18.3';
+const BASE_URL = process.env.EXPO_PUBLIC_API_URL ?? `http://${fallbackHost}:3000`;
 
 export const api = axios.create({
   baseURL: BASE_URL,
@@ -23,6 +33,11 @@ api.interceptors.request.use((config) => {
 let isRefreshing = false;
 let failedQueue: Array<{ resolve: (token: string) => void; reject: (err: unknown) => void }> = [];
 
+function isDevBypassToken(token: string | null | undefined): boolean {
+  if (!token) return false;
+  return token === 'dev-send-code-access-token' || token.startsWith('dev-skip-otp-access-');
+}
+
 function processQueue(error: unknown, token: string | null) {
   failedQueue.forEach((p) => (error ? p.reject(error) : p.resolve(token!)));
   failedQueue = [];
@@ -34,6 +49,12 @@ api.interceptors.response.use(
     const original = error.config as typeof error.config & { _retry?: boolean };
 
     if (error.response?.status !== 401 || original._retry) {
+      return Promise.reject(error);
+    }
+
+    const currentToken = useAuthStore.getState().accessToken;
+    if (__DEV__ && isDevBypassToken(currentToken)) {
+      console.warn('[API] 401 on dev bypass token; skipping auto-logout.');
       return Promise.reject(error);
     }
 

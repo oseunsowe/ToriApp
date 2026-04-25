@@ -1,9 +1,7 @@
 import { create } from 'zustand';
 import { persist, createJSONStorage } from 'zustand/middleware';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import { formatAmount, formatAmountCompact } from '@toriapp/shared';
-import { createStorageAdapter } from '../services/storage';
-
-const storageAdapter = createStorageAdapter('wallet-store');
 
 export interface Transaction {
   id: string;
@@ -63,7 +61,7 @@ export const useWalletStore = create<WalletState>()(
     }),
     {
       name: 'wallet',
-      storage: createJSONStorage(() => storageAdapter),
+      storage: createJSONStorage(() => AsyncStorage),
       partialize: (s) => ({ balanceKobo: s.balanceKobo, transactions: s.transactions }),
     }
   )

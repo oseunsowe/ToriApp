@@ -1,256 +1,304 @@
 @echo off
 setlocal EnableDelayedExpansion
 
-:: =============================================================================
-::  Toriapp — Metro / Expo Go Launcher (Windows)
-::  Synlix Tech Hub, Abuja
-::
-::  Usage:
-::    start-metro.bat              :: start Metro with QR code (LAN mode)
-::    start-metro.bat --reset      :: clear Metro cache first
-::    start-metro.bat --tunnel     :: Expo tunnel mode (works across networks)
-::    start-metro.bat --skip-api   :: skip API startup check
-::    start-metro.bat --clean      :: kill stale Metro on port 8081 and exit
-::
-::  NOTE: Your IP is DHCP-assigned (iPhone hotspot or router).
-::        If the QR stops working, re-run this script to refresh the IP.
-::        To make it static: Control Panel > Network > Wi-Fi > Properties >
-::        TCP/IPv4 > Use the following IP address.
-:: =============================================================================
+REM ============================================================================
+REM Toriapp Metro / Expo launcher (Windows)
+REM Usage:
+REM   start-metro.bat
+REM   start-metro.bat --reset
+REM   start-metro.bat --tunnel
+REM   start-metro.bat --skip-api
+REM   start-metro.bat --test
+REM   start-metro.bat --clean
+REM   start-metro.bat --api-bg
+REM ============================================================================
 
-title Toriapp — Metro Launcher
+title Toriapp - Metro Launcher
 
-:: ── Flags ─────────────────────────────────────────────────────────────────────
+set API_PORT=3001
+set METRO_PORT=8081
+set FORCED_IP=192.168.18.3
+set FORCE_FIXED_IP=1
 set RESET_CACHE=0
 set TUNNEL=0
 set SKIP_API=0
 set CLEAN=0
+set TEST_MODE=0
+set API_BG=0
 
 for %%A in (%*) do (
-    if /I "%%A"=="--reset"    set RESET_CACHE=1
-    if /I "%%A"=="--tunnel"   set TUNNEL=1
+    if /I "%%A"=="--reset" set RESET_CACHE=1
+    if /I "%%A"=="--tunnel" set TUNNEL=1
     if /I "%%A"=="--skip-api" set SKIP_API=1
-    if /I "%%A"=="--clean"    set CLEAN=1
+    if /I "%%A"=="--clean" set CLEAN=1
+    if /I "%%A"=="--test" set TEST_MODE=1
+    if /I "%%A"=="--api-bg" set API_BG=1
 )
 
-:: ── Banner ────────────────────────────────────────────────────────────────────
-cls
-echo.
-echo   =====================================================
-echo    TORIAPP  ^|  Metro / Expo Go Launcher
-echo    Synlix Tech Hub, Abuja
-echo   =====================================================
-echo.
-
-:: ── Clean mode ────────────────────────────────────────────────────────────────
 if %CLEAN%==1 (
-    echo [*] Killing process on port 8081 ...
-    for /f "tokens=5" %%a in ('netstat -aon 2^>nul ^| findstr ":8081" ^| findstr "LISTENING"') do (
+    echo [*] Killing process on port %METRO_PORT%...
+    for /f "tokens=5" %%a in ('netstat -aon 2^>nul ^| findstr ":%METRO_PORT% " ^| findstr "LISTENING"') do (
         taskkill /F /PID %%a >nul 2>&1
     )
-    echo [*] Clearing Metro cache ...
-    if exist "%~dp0apps\mobile\.expo"               rd /s /q "%~dp0apps\mobile\.expo"
+    if exist "%~dp0apps\mobile\.expo" rd /s /q "%~dp0apps\mobile\.expo"
     if exist "%~dp0apps\mobile\node_modules\.cache" rd /s /q "%~dp0apps\mobile\node_modules\.cache"
-    echo [OK] Clean complete.
+    echo [OK] Metro clean complete.
     goto :EOF
 )
 
-:: ── Change to project root ────────────────────────────────────────────────────
 cd /d "%~dp0"
 
-:: ============================================================================
-:: STEP 1 — Prerequisites
-:: ============================================================================
-echo [1/4] Checking prerequisites ...
+echo.
+echo =====================================================
+echo   TORIAPP ^| Metro / Expo Launcher
+echo =====================================================
 echo.
 
+call :detect_api_port
+echo [CFG] API port: %API_PORT%
+
+echo [1/4] Checking prerequisites...
 where node >nul 2>&1
 if errorlevel 1 (
-    echo [ERR] node not found. Install Node.js 20 LTS: https://nodejs.org
-    pause & exit /b 1
+    echo [ERR] Node.js is not installed.
+    pause
+    exit /b 1
 )
-for /f "tokens=*" %%v in ('node --version') do set NODE_VER=%%v
-echo  [OK] Node.js %NODE_VER%
-
 where npx >nul 2>&1
-if errorlevel 1 ( echo [ERR] npx not found. Reinstall Node.js. & pause & exit /b 1 )
-echo  [OK] npx found
-
-if not exist "apps\api\.env" (
-    echo [ERR] Missing apps\api\.env
-    echo       Copy apps\api\.env.example to apps\api\.env and fill in values.
-    pause & exit /b 1
+if errorlevel 1 (
+    echo [ERR] npx not found. Reinstall Node.js.
+    pause
+    exit /b 1
 )
-echo  [OK] .env present
-
-:: npm workspaces — packages are hoisted to root node_modules
+if not exist "apps\mobile\package.json" (
+    echo [ERR] Missing apps\mobile\package.json
+    pause
+    exit /b 1
+)
 if not exist "node_modules\expo" (
-    echo  [..] Packages not installed -- running npm install ...
+    echo [..] Installing dependencies...
     call npm install
-    if errorlevel 1 ( echo [ERR] npm install failed. & pause & exit /b 1 )
-)
-echo  [OK] node_modules present
-
-:: ============================================================================
-:: STEP 2 — Backend services
-:: ============================================================================
-echo.
-echo [2/4] Checking backend services ...
-echo.
-
-:: ── MySQL (3306) ──────────────────────────────────────────────────────────────
-netstat -ano 2>nul | findstr ":3306 " | findstr "LISTENING" >nul 2>&1
-if errorlevel 1 (
-    echo  [..] MySQL not running -- attempting to start XAMPP MySQL ...
-    if exist "C:\xampp\mysql\bin\mysqld.exe" (
-        start "" "C:\xampp\mysql\bin\mysqld.exe" --defaults-file="C:\xampp\mysql\bin\my.ini"
-        timeout /t 5 /nobreak >nul
-        netstat -ano 2>nul | findstr ":3306 " | findstr "LISTENING" >nul 2>&1
-        if errorlevel 1 (
-            echo [ERR] MySQL failed to start. Open XAMPP Control Panel and start MySQL then re-run.
-            pause & exit /b 1
-        )
-        echo  [OK] MySQL started     port 3306
-    ) else (
-        echo  [!!] XAMPP not found. Open XAMPP Control Panel, start MySQL, then press any key ...
-        pause >nul
-        netstat -ano 2>nul | findstr ":3306 " | findstr "LISTENING" >nul 2>&1
-        if errorlevel 1 ( echo [ERR] MySQL still not running. & pause & exit /b 1 )
+    if errorlevel 1 (
+        echo [ERR] npm install failed.
+        pause
+        exit /b 1
     )
-) else (
-    echo  [OK] MySQL             port 3306
 )
+echo [OK] Prerequisites ready.
 
-:: ── Redis (6379) ──────────────────────────────────────────────────────────────
-netstat -ano 2>nul | findstr ":6379 " | findstr "LISTENING" >nul 2>&1
-if errorlevel 1 (
-    echo  [..] Redis not running -- attempting to start ...
-    set REDIS_EXE=
-    if exist "C:\Program Files\Redis\redis-server.exe" set REDIS_EXE=C:\Program Files\Redis\redis-server.exe
-    if exist "C:\Redis\redis-server.exe"               set REDIS_EXE=C:\Redis\redis-server.exe
-    if defined REDIS_EXE (
-        start "" "!REDIS_EXE!"
-        timeout /t 3 /nobreak >nul
-        netstat -ano 2>nul | findstr ":6379 " | findstr "LISTENING" >nul 2>&1
-        if errorlevel 1 (
-            echo [ERR] Redis failed to start. Check: !REDIS_EXE!
-            pause & exit /b 1
-        )
-        echo  [OK] Redis started     port 6379
-    ) else (
-        echo [ERR] Redis not found.
-        echo       Install via:  winget install Redis.Redis
-        pause & exit /b 1
-    )
-) else (
-    echo  [OK] Redis             port 6379
-)
-
-:: ── API (3001) ────────────────────────────────────────────────────────────────
+echo.
+echo [2/4] Checking API on port %API_PORT%...
 if %SKIP_API%==0 (
-    netstat -ano 2>nul | findstr ":3001 " | findstr "LISTENING" >nul 2>&1
+    call :ensure_api_running
+    if errorlevel 1 exit /b 1
+
+    curl -sf --max-time 5 "http://localhost:%API_PORT%/health" >nul 2>&1
     if errorlevel 1 (
-        echo  [..] API not running -- starting in background ...
-        start "Toriapp API" /min cmd /c "cd /d %~dp0apps\api && npm run dev > %TEMP%\toriapp-api.log 2>&1"
-        set WAIT_API=0
-        :wait_api_loop
-        timeout /t 2 /nobreak >nul
-        set /a WAIT_API+=2
-        netstat -ano 2>nul | findstr ":3001 " | findstr "LISTENING" >nul 2>&1
-        if not errorlevel 1 goto :api_up
-        if !WAIT_API! geq 30 (
-            echo [ERR] API did not start after 30s.
-            echo       Log: %TEMP%\toriapp-api.log
-            pause & exit /b 1
-        )
-        echo  [..] Waiting for API ... (!WAIT_API!s^)
-        goto :wait_api_loop
-        :api_up
-        echo  [OK] API started       port 3001
+        echo [WARN] API /health check failed. Metro will still start.
     ) else (
-        echo  [OK] API               port 3001
+        echo [OK] API /health passed.
     )
-    :: Health check
-    curl -sf --max-time 5 "http://localhost:3001/health" >nul 2>&1
-    if errorlevel 1 (
-        echo  [!!] API /health not responding -- Metro will still start.
-        echo       Check log: %TEMP%\toriapp-api.log
-    ) else (
-        echo  [OK] API /health OK
-    )
+) else (
+    echo [SKIP] API startup check disabled.
 )
 
-:: ============================================================================
-:: STEP 3 — Detect LAN IP (prefer Wi-Fi / DHCP over virtual adapters)
-:: ============================================================================
 echo.
-echo [3/4] Detecting LAN IP address ...
-echo.
-
-:: Use PowerShell to get the preferred DHCP IPv4 address (lowest route metric)
-set LOCAL_IP=
-for /f "usebackq tokens=*" %%i in (`powershell -NoProfile -Command ^
-    "(Get-NetIPAddress -AddressFamily IPv4 | Where-Object { $_.IPAddress -notlike '127.*' -and $_.IPAddress -notlike '169.*' -and $_.PrefixOrigin -eq 'Dhcp' } | Sort-Object InterfaceMetric | Select-Object -First 1).IPAddress"`) do (
-    set LOCAL_IP=%%i
-)
-
-:: Fallback: grab first non-loopback IPv4 from ipconfig
-if not defined LOCAL_IP (
-    for /f "tokens=2 delims=:" %%a in ('ipconfig 2^>nul ^| findstr /i "IPv4"') do (
-        for /f "tokens=1" %%b in ("%%a") do (
-            if not defined LOCAL_IP (
-                echo %%b | findstr /v "127.0.0.1" >nul 2>&1
-                if not errorlevel 1 set LOCAL_IP=%%b
+echo [3/4] Detecting LAN IP...
+if %FORCE_FIXED_IP%==1 (
+    set LOCAL_IP=%FORCED_IP%
+) else (
+    set LOCAL_IP=
+    for /f "usebackq tokens=*" %%i in (`powershell -NoProfile -Command "(Get-NetIPAddress -AddressFamily IPv4 -ErrorAction SilentlyContinue | Where-Object { $_.IPAddress -notlike '127.*' -and $_.IPAddress -notlike '169.*' } | Sort-Object InterfaceMetric | Select-Object -First 1).IPAddress"`) do (
+        set LOCAL_IP=%%i
+    )
+    if not defined LOCAL_IP (
+        for /f "tokens=2 delims=:" %%a in ('ipconfig ^| findstr /i "IPv4"') do (
+            for /f "tokens=* delims= " %%b in ("%%a") do (
+                if not defined LOCAL_IP set LOCAL_IP=%%b
             )
         )
     )
+    if not defined LOCAL_IP set LOCAL_IP=%FORCED_IP%
+    if /I "%LOCAL_IP%"=="127.0.0.1" set LOCAL_IP=%FORCED_IP%
+    if /I "%LOCAL_IP%"=="localhost" set LOCAL_IP=%FORCED_IP%
+)
+echo [OK] LAN IP: %LOCAL_IP%
+echo [OK] API URL: http://%LOCAL_IP%:%API_PORT%
+echo [OK] Metro:   http://%LOCAL_IP%:%METRO_PORT%
+call :write_mobile_env
+
+if %TEST_MODE%==1 (
+    echo.
+    echo [TEST] Running quick app smoke checks...
+    if not exist "apps\mobile\.env" (
+        echo [WARN] apps\mobile\.env not found.
+        echo        Add EXPO_PUBLIC_API_URL=http://%LOCAL_IP%:%API_PORT%
+    ) else (
+        echo [OK] apps\mobile\.env found.
+    )
+    curl -sf --max-time 5 "http://localhost:%API_PORT%/health" >nul 2>&1
+    if errorlevel 1 (
+        echo [WARN] API health test failed.
+    ) else (
+        echo [OK] API health test passed.
+    )
 )
 
-if not defined LOCAL_IP set LOCAL_IP=localhost
-
-echo  [OK] LAN IP:  %LOCAL_IP%
 echo.
-
-if %TUNNEL%==1 (
-    echo   [Tunnel mode] Works across different networks ^(slower startup^)
-    echo   IP address does not matter in tunnel mode.
-) else (
-    echo   [LAN mode] Phone MUST be on the same Wi-Fi / hotspot as this PC
-    echo   If the QR fails, re-run this script -- your IP may have changed.
-    echo   To make it static see: Control Panel ^> Network ^> Wi-Fi ^> TCP/IPv4
-)
-echo.
-echo   -------------------------------------------------------
-echo    API URL  :  http://%LOCAL_IP%:3001
-echo    Metro    :  http://%LOCAL_IP%:8082
-echo    Expo Go  :  exp://%LOCAL_IP%:8082
-echo   -------------------------------------------------------
-echo.
-echo   In Metro press:  a=Android  i=iOS  r=Reload  j=Debugger  Ctrl+C=Stop
-echo.
-
-:: ============================================================================
-:: STEP 4 — Launch Metro bundler
-:: ============================================================================
-echo [4/4] Starting Metro bundler -- QR code will appear below ...
-echo.
-
-cd /d "%~dp0apps\mobile"
-
-:: REACT_NATIVE_PACKAGER_HOSTNAME forces Metro to bind on the LAN IP, not 127.0.0.1
+echo [4/4] Starting Metro...
+cd /d "%~dp0"
+call :free_metro_port
 set REACT_NATIVE_PACKAGER_HOSTNAME=%LOCAL_IP%
-set EXPO_PUBLIC_API_URL=http://%LOCAL_IP%:3001
+set EXPO_PACKAGER_PROXY_URL=http://%LOCAL_IP%:%METRO_PORT%
+set EXPO_DEVTOOLS_LISTEN_ADDRESS=0.0.0.0
+set EXPO_PUBLIC_APP_URL=exp://%LOCAL_IP%:%METRO_PORT%
+set EXPO_PUBLIC_API_URL=http://%LOCAL_IP%:%API_PORT%
+set EXPO_NO_DEPENDENCY_VALIDATION=1
+set EXPO_NO_TELEMETRY=1
+set __UNSAFE_EXPO_HOME_DIRECTORY=%~dp0.expo-home
+if not exist "%__UNSAFE_EXPO_HOME_DIRECTORY%" mkdir "%__UNSAFE_EXPO_HOME_DIRECTORY%" >nul 2>&1
+echo [OK] Metro host override: %REACT_NATIVE_PACKAGER_HOSTNAME%
+echo [OK] Expo proxy URL:      %EXPO_PACKAGER_PROXY_URL%
+echo [OK] Expo dependency validation disabled for local dev.
+echo [OK] Expo offline mode: disabled
+
+if exist "apps\mobile\.expo" (
+    echo [..] Clearing stale Expo project state...
+    rd /s /q "apps\mobile\.expo" >nul 2>&1
+)
+mkdir "apps\mobile\.expo" >nul 2>&1
+(
+echo {
+echo   "hostType": "lan",
+echo   "lanType": "ip",
+echo   "devClient": false
+echo }
+) > "apps\mobile\.expo\settings.json"
+echo [OK] Forced Expo hostType=lan in apps\mobile\.expo\settings.json
+
+echo.
+echo -----------------------------------------------------
+echo Expo Go Test Flow:
+echo 1) Scan the QR code in this terminal.
+echo 2) Open phone auth screen and request OTP.
+echo 3) Confirm app reaches tabs after OTP verification.
+echo -----------------------------------------------------
+echo.
 
 if %RESET_CACHE%==1 (
+    pushd "%~dp0apps\mobile"
     if %TUNNEL%==1 (
-        npx expo start --clear --tunnel --port 8081
+        cmd /c "set EXPO_NO_DEPENDENCY_VALIDATION=1&& npx expo start --clear --tunnel --port %METRO_PORT%"
     ) else (
-        npx expo start --clear --lan --port 8081
+        cmd /c "set EXPO_NO_DEPENDENCY_VALIDATION=1&& npx expo start --clear --host lan --port %METRO_PORT%"
     )
+    popd
 ) else (
+    pushd "%~dp0apps\mobile"
     if %TUNNEL%==1 (
-        npx expo start --tunnel --port 8081
+        cmd /c "set EXPO_NO_DEPENDENCY_VALIDATION=1&& npx expo start --tunnel --port %METRO_PORT%"
     ) else (
-        npx expo start --lan --port 8081
+        cmd /c "set EXPO_NO_DEPENDENCY_VALIDATION=1&& npx expo start --host lan --port %METRO_PORT%"
+    )
+    popd
+)
+
+goto :EOF
+
+:free_metro_port
+call :kill_port 8081
+call :kill_port 8082
+exit /b 0
+
+:kill_port
+set TARGET_PORT=%~1
+set PORT_IN_USE=0
+for /f "tokens=5" %%p in ('netstat -aon 2^>nul ^| findstr ":%TARGET_PORT% " ^| findstr "LISTENING"') do (
+    set PORT_IN_USE=1
+    echo [..] Releasing port %TARGET_PORT% from PID %%p...
+    taskkill /F /PID %%p >nul 2>&1
+)
+if !PORT_IN_USE!==1 (
+    timeout /t 1 /nobreak >nul
+    netstat -aon 2>nul | findstr ":%TARGET_PORT% " | findstr "LISTENING" >nul 2>&1
+    if not errorlevel 1 (
+        echo [WARN] Port %TARGET_PORT% still busy after kill attempt.
+    ) else (
+        echo [OK] Port %TARGET_PORT% released.
     )
 )
+exit /b 0
+
+:ensure_api_running
+set API_PID=
+for /f "tokens=5" %%p in ('netstat -aon 2^>nul ^| findstr ":%API_PORT% " ^| findstr "LISTENING"') do (
+    set API_PID=%%p
+)
+
+if defined API_PID (
+    call :check_api_health
+    if not errorlevel 1 (
+        echo [OK] API already running on port %API_PORT%.
+        exit /b 0
+    )
+    echo [WARN] API port %API_PORT% is occupied but /health failed. Restarting backend...
+    taskkill /F /PID !API_PID! >nul 2>&1
+    timeout /t 1 /nobreak >nul
+)
+
+echo [..] Starting backend API from apps\api...
+call :start_api_process
+set WAIT_API=0
+
+:ensure_api_wait_loop
+timeout /t 2 /nobreak >nul
+set /a WAIT_API+=2
+call :check_api_health
+if not errorlevel 1 (
+    echo [OK] API started on port %API_PORT%.
+    exit /b 0
+)
+
+if !WAIT_API! geq 40 (
+    echo [ERR] API did not start in 40 seconds.
+    echo       Check log: %TEMP%\toriapp-api.log
+    pause
+    exit /b 1
+)
+
+echo [..] Waiting for API... !WAIT_API!s
+goto :ensure_api_wait_loop
+
+:start_api_process
+if %API_BG%==1 (
+    start "Toriapp API" /min cmd /c "cd /d %~dp0apps\api && npm run dev > %TEMP%\toriapp-api.log 2>&1"
+) else (
+    start "Toriapp API" cmd /k "cd /d %~dp0apps\api && npm run dev"
+)
+exit /b 0
+
+:check_api_health
+cmd /c curl -sf --max-time 3 "http://127.0.0.1:%API_PORT%/health" >nul 2>&1
+if errorlevel 1 exit /b 1
+exit /b 0
+
+:detect_api_port
+set API_PORT_FROM_ENV=
+if exist "apps\api\.env" (
+    for /f "usebackq tokens=1,* delims==" %%K in ("apps\api\.env") do (
+        if /I "%%K"=="PORT" set API_PORT_FROM_ENV=%%L
+    )
+)
+if defined API_PORT_FROM_ENV (
+    set API_PORT=%API_PORT_FROM_ENV%
+)
+if not defined API_PORT set API_PORT=3001
+exit /b 0
+
+:write_mobile_env
+set MOBILE_ENV=apps\mobile\.env
+set MOBILE_ENV_LOCAL=apps\mobile\.env.local
+echo EXPO_PUBLIC_API_URL=http://%LOCAL_IP%:%API_PORT%>"%MOBILE_ENV%"
+echo EXPO_PUBLIC_API_URL=http://%LOCAL_IP%:%API_PORT%>"%MOBILE_ENV_LOCAL%"
+echo [OK] Synced mobile API URL to http://%LOCAL_IP%:%API_PORT%
+exit /b 0

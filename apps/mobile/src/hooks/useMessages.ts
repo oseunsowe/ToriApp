@@ -26,6 +26,8 @@ interface UseMessagesOptions {
   peerPublicKeyHex?: string;
   /** For group convos: the group's symmetric key (hex) */
   groupKeyHex?: string;
+  /** Allow caller to disable network fetch when route params are not ready */
+  enabled?: boolean;
 }
 
 export function useMessages({
@@ -33,6 +35,7 @@ export function useMessages({
   conversationType,
   peerPublicKeyHex,
   groupKeyHex,
+  enabled = true,
 }: UseMessagesOptions) {
   const myUserId = useAuthStore((s) => s.user?.id ?? '');
   const { addMessage, updateMessageStatus, deleteMessageLocally, addReaction, removeReaction } =
@@ -87,6 +90,7 @@ export function useMessages({
     },
     initialPageParam: undefined as string | undefined,
     getNextPageParam: (last: { messages: WireMessage[]; nextCursor?: string }) => last.nextCursor,
+    enabled,
   });
 
   // Decrypt newly loaded pages (TanStack Query v5 removed onSuccess)
@@ -161,8 +165,7 @@ export function useMessages({
       try {
         const socket = getSocket();
         if (!socket?.connected) {
-          // No connection — queue for later, keep optimistic bubble visible
-          enqueue(localId, sendPayload);
+          await enqueue(localId, sendPayload);
           updateMessageStatus(conversationId, localId, 'failed');
           return;
         }
@@ -170,10 +173,9 @@ export function useMessages({
         socket.emit(
           'message:send',
           sendPayload,
-          (ack) => {
+          async (ack) => {
             if (ack.ok && ack.messageId) {
               updateMessageStatus(conversationId, localId, 'sent');
-              // Replace localId with server id
               useChatStore.setState((s) => {
                 const msgs = s.messages[conversationId]?.map((m) =>
                   m.localId === localId ? { ...m, id: ack.messageId! } : m
@@ -182,14 +184,13 @@ export function useMessages({
                 return { messages: { ...s.messages, [conversationId]: msgs } };
               });
             } else {
-              // Server rejected — queue for retry
-              enqueue(localId, sendPayload);
+              await enqueue(localId, sendPayload);
               updateMessageStatus(conversationId, localId, 'failed');
             }
           }
         );
       } catch {
-        enqueue(localId, sendPayload);
+        await enqueue(localId, sendPayload);
         updateMessageStatus(conversationId, localId, 'failed');
       } finally {
         setIsSending(false);

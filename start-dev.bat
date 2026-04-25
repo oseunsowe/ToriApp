@@ -25,7 +25,7 @@ cd /d "%~dp0"
 
 REM Start API server in new window
 echo [1/2] Starting API server...
-start "TORIAPP API (Port 3001)" cmd /k "npm run dev:api"
+start "TORIAPP API (Port 3001)" cmd /k "npm run dev"
 
 REM Wait a moment for API to start
 timeout /t 3 /nobreak
@@ -39,7 +39,7 @@ echo ============================================================
 echo Both services started in separate windows
 echo ============================================================
 echo.
-echo API:     http://localhost:3001
+echo API:     http://localhost:3000
 echo Mobile:  Press 'i' (iOS), 'a' (Android), or 'w' (web) in the Expo window
 echo.
 echo Note: Keep both windows open. Close them when you're done.

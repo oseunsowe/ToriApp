@@ -1,7 +1,3 @@
-/**
- * Profile Setup screen — display name, username, avatar
- * Shown once after Privacy Promise on first sign-up
- */
 import { useState } from 'react';
 import {
   View,
@@ -18,6 +14,7 @@ import {
 import { router } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import * as ImagePicker from 'expo-image-picker';
+import { Camera, KeyRound, ShieldCheck } from 'lucide-react-native';
 import { api } from '../../src/services/api';
 import { useAuthStore } from '../../src/stores/authStore';
 import { useEncryption } from '../../src/hooks/useEncryption';
@@ -38,22 +35,24 @@ export default function ProfileSetupScreen() {
   const [errors, setErrors] = useState<{ displayName?: string; username?: string }>({});
 
   function validate(): boolean {
-    const e: typeof errors = {};
+    const validationErrors: typeof errors = {};
+
     if (!displayName.trim() || displayName.trim().length < 2) {
-      e.displayName = isPidgin
+      validationErrors.displayName = isPidgin
         ? 'Enter your name (at least 2 letters)'
         : 'Display name must be at least 2 characters';
     }
+
     if (!username.trim() || username.trim().length < 3) {
-      e.username = isPidgin
-        ? 'Username must be at least 3 characters'
-        : 'Username must be at least 3 characters';
+      validationErrors.username = 'Username must be at least 3 characters';
     }
+
     if (!/^[a-z0-9_]+$/.test(username)) {
-      e.username = 'Only lowercase letters, numbers, and underscores';
+      validationErrors.username = 'Only lowercase letters, numbers, and underscores';
     }
-    setErrors(e);
-    return Object.keys(e).length === 0;
+
+    setErrors(validationErrors);
+    return Object.keys(validationErrors).length === 0;
   }
 
   async function pickAvatar() {
@@ -62,8 +61,8 @@ export default function ProfileSetupScreen() {
       Alert.alert(
         'Permission needed',
         isPidgin
-          ? 'We need access to your photos to set avatar'
-          : 'Camera roll permission is required to select a photo'
+          ? 'We need access to your photos to set avatar.'
+          : 'Camera roll permission is required to select a photo.'
       );
       return;
     }
@@ -85,13 +84,9 @@ export default function ProfileSetupScreen() {
     setLoading(true);
 
     try {
-      // 1. Setup username
       await api.post('/auth/setup-username', { username: username.trim() });
-
-      // 2. Update display name
       await api.patch('/users/me', { displayName: displayName.trim() });
 
-      // 3. Upload avatar if selected
       if (avatarUri) {
         const formData = new FormData();
         formData.append('avatar', {
@@ -104,20 +99,23 @@ export default function ProfileSetupScreen() {
         });
       }
 
-      // 4. Update local user state
       if (currentUser) {
-        setUser({ ...currentUser, displayName: displayName.trim(), username: username.trim() });
+        setUser({
+          ...currentUser,
+          displayName: displayName.trim(),
+          username: username.trim(),
+        });
       }
 
       router.replace('/(tabs)/chats');
     } catch (err: any) {
       const msg = err?.response?.data?.error?.message;
       if (msg?.includes('username')) {
-        setErrors((e) => ({ ...e, username: msg }));
+        setErrors((state) => ({ ...state, username: msg }));
       } else {
         Alert.alert(
           isPidgin ? 'E no work' : 'Something went wrong',
-          msg ?? (isPidgin ? 'Try again small time' : 'Please try again')
+          msg ?? (isPidgin ? 'Try again small time.' : 'Please try again.')
         );
       }
     } finally {
@@ -138,59 +136,41 @@ export default function ProfileSetupScreen() {
         keyboardShouldPersistTaps="handled"
       >
         <Text style={styles.headline}>
-          {isPidgin ? 'Set up your profile 👤' : 'Set up your profile'}
+          {isPidgin ? 'Set up your profile' : 'Set up your profile'}
         </Text>
         <Text style={styles.subtext}>
-          {isPidgin
-            ? 'Tell your padis who you be'
-            : 'This is how your contacts will see you'}
+          {isPidgin ? 'Tell your padis who you be.' : 'This is how your contacts will see you.'}
         </Text>
 
-        {/* Avatar */}
         <TouchableOpacity style={styles.avatarWrap} onPress={pickAvatar} activeOpacity={0.8}>
           <View style={styles.avatar}>
-            {avatarUri ? (
-              // eslint-disable-next-line @typescript-eslint/no-require-imports
-              <View style={styles.avatarPlaceholder}>
-                <Text style={styles.avatarInitials}>{initials}</Text>
-              </View>
-            ) : (
-              <View style={styles.avatarPlaceholder}>
-                <Text style={styles.avatarInitials}>{initials}</Text>
-              </View>
-            )}
+            <View style={styles.avatarPlaceholder}>
+              <Text style={styles.avatarInitials}>{initials}</Text>
+            </View>
           </View>
           <View style={styles.avatarBadge}>
-            <Text style={styles.avatarBadgeText}>📷</Text>
+            <Camera size={14} color="#0D0D0D" strokeWidth={2.3} />
           </View>
         </TouchableOpacity>
 
-        {/* Display Name */}
         <View style={styles.field}>
-          <Text style={styles.label}>
-            {isPidgin ? 'Your name' : 'Display name'}
-          </Text>
+          <Text style={styles.label}>{isPidgin ? 'Your name' : 'Display name'}</Text>
           <TextInput
             style={[styles.input, errors.displayName ? styles.inputError : null]}
-            placeholder={isPidgin ? 'E.g. Emeka Okafor' : 'E.g. Emeka Okafor'}
+            placeholder="E.g. Emeka Okafor"
             placeholderTextColor="#555555"
             value={displayName}
-            onChangeText={(t) => {
-              setDisplayName(t);
-              setErrors((e) => ({ ...e, displayName: undefined }));
+            onChangeText={(value) => {
+              setDisplayName(value);
+              setErrors((state) => ({ ...state, displayName: undefined }));
             }}
             maxLength={50}
           />
-          {!!errors.displayName && (
-            <Text style={styles.errorText}>{errors.displayName}</Text>
-          )}
+          {!!errors.displayName && <Text style={styles.errorText}>{errors.displayName}</Text>}
         </View>
 
-        {/* Username */}
         <View style={styles.field}>
-          <Text style={styles.label}>
-            {isPidgin ? 'Username (@ handle)' : 'Username'}
-          </Text>
+          <Text style={styles.label}>{isPidgin ? 'Username (@ handle)' : 'Username'}</Text>
           <View style={[styles.inputRow, errors.username ? styles.inputError : null]}>
             <Text style={styles.atSign}>@</Text>
             <TextInput
@@ -198,28 +178,32 @@ export default function ProfileSetupScreen() {
               placeholder="emeka_okafor"
               placeholderTextColor="#555555"
               value={username}
-              onChangeText={(t) => {
-                setUsername(t.toLowerCase().replace(/[^a-z0-9_]/g, ''));
-                setErrors((e) => ({ ...e, username: undefined }));
+              onChangeText={(value) => {
+                setUsername(value.toLowerCase().replace(/[^a-z0-9_]/g, ''));
+                setErrors((state) => ({ ...state, username: undefined }));
               }}
               autoCapitalize="none"
               autoCorrect={false}
               maxLength={30}
             />
           </View>
-          {!!errors.username && (
-            <Text style={styles.errorText}>{errors.username}</Text>
-          )}
+          {!!errors.username && <Text style={styles.errorText}>{errors.username}</Text>}
         </View>
 
-        {/* E2E Key status */}
         <View style={styles.keyStatus}>
+          {isGenerating ? (
+            <ActivityIndicator size="small" color="#00C896" />
+          ) : localPublicKey ? (
+            <ShieldCheck size={14} color="#00C896" strokeWidth={2.2} />
+          ) : (
+            <KeyRound size={14} color="#888888" strokeWidth={2.2} />
+          )}
           <Text style={styles.keyStatusText}>
             {isGenerating
-              ? '🔑 Setting up your encryption keys...'
+              ? 'Setting up your encryption keys...'
               : localPublicKey
-              ? '🔐 Encryption keys ready'
-              : '⏳ Preparing encryption...'}
+              ? 'Encryption keys ready'
+              : 'Preparing encryption...'}
           </Text>
         </View>
 
@@ -229,13 +213,7 @@ export default function ProfileSetupScreen() {
           activeOpacity={0.8}
           disabled={loading || isGenerating}
         >
-          {loading ? (
-            <ActivityIndicator color="#0D0D0D" />
-          ) : (
-            <Text style={styles.btnText}>
-              {isPidgin ? "Let's Go! 🚀" : "Let's Go! 🚀"}
-            </Text>
-          )}
+          {loading ? <ActivityIndicator color="#0D0D0D" /> : <Text style={styles.btnText}>Let&apos;s Go</Text>}
         </TouchableOpacity>
 
         <View style={{ height: insets.bottom + 24 }} />
@@ -297,9 +275,6 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  avatarBadgeText: {
-    fontSize: 14,
-  },
   field: {
     marginBottom: 20,
   },
@@ -355,6 +330,9 @@ const styles = StyleSheet.create({
   },
   keyStatus: {
     marginBottom: 28,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
   },
   keyStatusText: {
     fontFamily: 'DMSans_400Regular',

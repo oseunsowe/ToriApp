@@ -1,7 +1,3 @@
-/**
- * Auth Entry — Language Select
- * Screen 2 of onboarding: "Wetin language you want?"
- */
 import { useState } from 'react';
 import {
   View,
@@ -10,6 +6,7 @@ import {
   ScrollView,
   StyleSheet,
   Pressable,
+  Image,
 } from 'react-native';
 import { router } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -20,52 +17,44 @@ interface LangOption {
   code: Language;
   label: string;
   nativeLabel: string;
-  flag: string;
 }
 
 const LANGUAGES: LangOption[] = [
-  { code: 'en',  label: 'English',   nativeLabel: 'English',   flag: '🇬🇧' },
-  { code: 'pcm', label: 'Pidgin',    nativeLabel: 'Naija Pidgin', flag: '🇳🇬' },
-  { code: 'ha',  label: 'Hausa',     nativeLabel: 'Hausa',     flag: '☪️'  },
-  { code: 'yo',  label: 'Yoruba',    nativeLabel: 'Yorùbá',    flag: '🟢' },
-  { code: 'ig',  label: 'Igbo',      nativeLabel: 'Igbo',      flag: '🔵' },
+  { code: 'en', label: 'English', nativeLabel: 'English' },
+  { code: 'pcm', label: 'Pidgin', nativeLabel: 'Naija Pidgin' },
+  { code: 'ha', label: 'Hausa', nativeLabel: 'Hausa' },
+  { code: 'yo', label: 'Yoruba', nativeLabel: 'Yorùbá' },
+  { code: 'ig', label: 'Igbo', nativeLabel: 'Igbo' },
 ];
 
 export default function LanguageSelectScreen() {
   const insets = useSafeAreaInsets();
   const setLanguage = useAuthStore((s) => s.setLanguage);
   const currentLang = useAuthStore((s) => s.language);
-
-  const [selected, setSelected] = useState<Language>(
-    (currentLang as Language) ?? 'pcm'
-  );
+  const [selected, setSelected] = useState<Language>((currentLang as Language) ?? 'pcm');
 
   const isPidgin = selected === 'pcm';
 
   function handleContinue() {
     setLanguage(selected as Language);
-    router.push('/(auth)/phone');
+    router.push('/(auth)/permissions');
   }
 
   return (
     <View style={[styles.container, { paddingTop: insets.top + 16 }]}>
-      {/* Wordmark */}
-      <View style={styles.wordmark}>
-        <Text style={styles.wordmarkTori}>Tori</Text>
-        <Text style={styles.wordmarkApp}>app</Text>
-      </View>
+      <Image
+        source={require('../../assets/images/toriapp-logo.png')}
+        style={styles.logo}
+        resizeMode="contain"
+      />
 
-      {/* Headline */}
       <Text style={styles.headline}>
-        {isPidgin ? 'Wetin language you want? 🇳🇬' : 'Choose your language'}
+        {isPidgin ? 'Wetin language you want?' : 'Choose your language'}
       </Text>
       <Text style={styles.subtext}>
-        {isPidgin
-          ? 'You fit change am later for settings'
-          : 'You can change this later in settings'}
+        {isPidgin ? 'You fit change am later for settings' : 'You can change this later in settings'}
       </Text>
 
-      {/* Language grid */}
       <ScrollView contentContainerStyle={styles.grid} showsVerticalScrollIndicator={false}>
         {LANGUAGES.map((lang) => {
           const isActive = lang.code === selected;
@@ -75,7 +64,6 @@ export default function LanguageSelectScreen() {
               style={[styles.langCard, isActive && styles.langCardActive]}
               onPress={() => setSelected(lang.code)}
             >
-              <Text style={styles.langFlag}>{lang.flag}</Text>
               <View style={styles.langTextWrap}>
                 <Text style={[styles.langLabel, isActive && styles.langLabelActive]}>
                   {lang.label}
@@ -88,12 +76,9 @@ export default function LanguageSelectScreen() {
         })}
       </ScrollView>
 
-      {/* CTA */}
       <View style={[styles.footer, { paddingBottom: insets.bottom + 24 }]}>
         <TouchableOpacity style={styles.btn} onPress={handleContinue} activeOpacity={0.8}>
-          <Text style={styles.btnText}>
-            {isPidgin ? 'Continue →' : 'Continue →'}
-          </Text>
+          <Text style={styles.btnText}>Continue</Text>
         </TouchableOpacity>
       </View>
     </View>
@@ -106,19 +91,10 @@ const styles = StyleSheet.create({
     backgroundColor: '#0D0D0D',
     paddingHorizontal: 24,
   },
-  wordmark: {
-    flexDirection: 'row',
-    marginBottom: 40,
-  },
-  wordmarkTori: {
-    fontFamily: 'Syne_700Bold',
-    fontSize: 28,
-    color: '#FFFFFF',
-  },
-  wordmarkApp: {
-    fontFamily: 'Syne_700Bold',
-    fontSize: 28,
-    color: '#00C896',
+  logo: {
+    width: 136,
+    height: 40,
+    marginBottom: 36,
   },
   headline: {
     fontFamily: 'Syne_700Bold',
@@ -147,10 +123,6 @@ const styles = StyleSheet.create({
   },
   langCardActive: {
     borderColor: '#00C896',
-  },
-  langFlag: {
-    fontSize: 28,
-    marginRight: 14,
   },
   langTextWrap: {
     flex: 1,

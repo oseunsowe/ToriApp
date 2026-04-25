@@ -1,4 +1,4 @@
-import { eq, and, desc, lt, inArray } from 'drizzle-orm';
+import { eq, and, desc, lt, inArray, ne } from 'drizzle-orm';
 import { v4 as uuidv4 } from 'uuid';
 import { db, messages, conversations, conversationMembers, messageReactions, users } from '../../db';
 import { redis } from '../../lib/redis';
@@ -60,7 +60,7 @@ export async function getConversations(userId: string) {
 
       // For DMs, resolve the other participant's display name and avatar
       let name = conv.name ?? 'Unknown';
-      let avatarUrl: string | null = null;
+      let avatarUrl: string | null = conv.avatarUrl ?? null;
 
       if (conv.type === 'direct') {
         const otherMember = memberships.find(
@@ -87,7 +87,9 @@ export async function getConversations(userId: string) {
         type: conv.type,
         name,
         avatarUrl,
-        lastMessageText: lastMsg ? '[Encrypted message]' : null,
+        lastMessageText: lastMsg
+          ? (lastMsg.type === 'system' ? (lastMsg.ciphertext ?? '[Encrypted message]') : '[Encrypted message]')
+          : null,
         lastMessageAt: lastMsg?.createdAt?.toISOString() ?? conv.createdAt?.toISOString() ?? null,
         unreadCount,
         isOnline,
@@ -473,4 +475,68 @@ export async function getConversationMessages(
       // Return null ciphertext for deleted messages (already filtered deletedForEveryone above)
       ciphertext,
     }));
+}
+
+export async function getConversationMeta(conversationId: string, userId: string) {
+  const membership = await db.query.conversationMembers.findFirst({
+    where: and(
+      eq(conversationMembers.conversationId, conversationId),
+      eq(conversationMembers.userId, userId)
+    ),
+  });
+  if (!membership) throw new Error('Not a member of this conversation.');
+
+  const conversation = await db.query.conversations.findFirst({
+    where: eq(conversations.id, conversationId),
+  });
+  if (!conversation) throw new Error('Conversation not found.');
+
+  if (conversation.type !== 'direct') {
+    return {
+      conversationId,
+      type: conversation.type,
+      peerId: null,
+      peerPublicKeyHex: null,
+    };
+  }
+
+  const otherMember = await db.query.conversationMembers.findFirst({
+    where: and(
+      eq(conversationMembers.conversationId, conversationId),
+      ne(conversationMembers.userId, userId)
+    ),
+  });
+
+  if (!otherMember) {
+    return {
+      conversationId,
+      type: conversation.type,
+      peerId: null,
+      peerPublicKeyHex: null,
+    };
+  }
+
+  const [peer] = await db
+    .select({ publicKey: users.publicKey })
+    .from(users)
+    .where(eq(users.id, otherMember.userId))
+    .limit(1);
+
+  return {
+    conversationId,
+    type: conversation.type,
+    peerId: otherMember.userId,
+    peerPublicKeyHex: peer?.publicKey ?? null,
+  };
+}
+
+// ─── Sender info for notifications ────────────────────────────────────────────
+
+export async function getSenderInfo(userId: string) {
+  const user = await db
+    .select({ displayName: users.displayName })
+    .from(users)
+    .where(eq(users.id, userId))
+    .limit(1);
+  return { displayName: user[0]?.displayName ?? 'Unknown' };
 }

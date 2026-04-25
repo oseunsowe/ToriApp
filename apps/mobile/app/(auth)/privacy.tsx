@@ -1,33 +1,43 @@
-/**
- * Privacy Promise screen — "Your Tori, Your Data"
- * Shown once to new users after first OTP verification
- */
 import { View, Text, ScrollView, TouchableOpacity, StyleSheet } from 'react-native';
 import { router } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import {
+  Ban,
+  Lock,
+  ShieldCheck,
+  Trash2,
+  UserRoundX,
+  type LucideIcon,
+} from 'lucide-react-native';
 import { useAuthStore } from '../../src/stores/authStore';
 
-const PROMISES = [
+interface PromiseItem {
+  icon: LucideIcon;
+  title: string;
+  detail: string;
+}
+
+const PROMISES: PromiseItem[] = [
   {
-    icon: '🔐',
+    icon: Lock,
     title: 'We cannot read your messages. Physically impossible.',
     detail:
       'Messages are encrypted on your device with keys only you hold. Our servers only store ciphertext.',
   },
   {
-    icon: '🗑️',
+    icon: Trash2,
     title: 'Delete any message, anytime, for everyone.',
     detail:
-      'You have full control. Delete single messages or entire conversations — from every device at once.',
+      'You have full control. Delete single messages or entire conversations from every device at once.',
   },
   {
-    icon: '❌',
+    icon: UserRoundX,
     title: 'Delete your account completely in 7 days.',
     detail:
       'We issue a cryptographic deletion certificate. No ghost data. Your wallet balance is returned first.',
   },
   {
-    icon: '🚫',
+    icon: Ban,
     title: 'Zero ads. Zero data selling. Zero exceptions.',
     detail:
       "We don't build ad profiles. We don't sell data. We never will. Our business model is Tori Wallet fees.",
@@ -45,44 +55,44 @@ export default function PrivacyScreen() {
 
   return (
     <View style={[styles.container, { paddingTop: insets.top + 24 }]}>
-      {/* Shield + headline */}
       <View style={styles.header}>
-        <Text style={styles.shieldIcon}>🛡️</Text>
+        <ShieldCheck size={56} color="#00C896" strokeWidth={2.1} />
         <Text style={styles.headline}>Your Tori, Your Data</Text>
         <Text style={styles.subtext}>
           {isPidgin
-            ? 'Before you enter, read wetin we promise you'
-            : 'These are the promises we make to every Toriapp user'}
+            ? 'Before you enter, read wetin we promise you.'
+            : 'These are the promises we make to every Toriapp user.'}
         </Text>
       </View>
 
-      {/* Promise list */}
       <ScrollView
         style={styles.list}
         showsVerticalScrollIndicator={false}
         contentContainerStyle={{ paddingBottom: 24 }}
       >
-        {PROMISES.map((p, i) => (
-          <View key={i} style={styles.card}>
-            <View style={styles.cardLeft}>
-              <Text style={styles.cardIcon}>{p.icon}</Text>
+        {PROMISES.map((item, index) => {
+          const Icon = item.icon;
+          return (
+            <View key={index} style={styles.card}>
+              <View style={styles.cardLeft}>
+                <Icon size={20} color="#00C896" strokeWidth={2.1} />
+              </View>
+              <View style={styles.cardRight}>
+                <Text style={styles.cardTitle}>{item.title}</Text>
+                <Text style={styles.cardDetail}>{item.detail}</Text>
+              </View>
             </View>
-            <View style={styles.cardRight}>
-              <Text style={styles.cardTitle}>{p.title}</Text>
-              <Text style={styles.cardDetail}>{p.detail}</Text>
-            </View>
-          </View>
-        ))}
+          );
+        })}
       </ScrollView>
 
-      {/* CTA */}
       <View style={[styles.footer, { paddingBottom: insets.bottom + 24 }]}>
         <TouchableOpacity style={styles.btn} onPress={handleContinue} activeOpacity={0.8}>
           <Text style={styles.btnText}>
-            {isPidgin ? 'I Understand — Make we go! 🚀' : 'I Understand — Let\'s go! 🚀'}
+            {isPidgin ? 'I Understand - Make we go!' : "I Understand - Let's go!"}
           </Text>
         </TouchableOpacity>
-        <Text style={styles.version}>Toriapp v1.0 · End-to-End Encrypted</Text>
+        <Text style={styles.version}>Toriapp v1.0 - End-to-End Encrypted</Text>
       </View>
     </View>
   );
@@ -98,16 +108,13 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     marginBottom: 32,
   },
-  shieldIcon: {
-    fontSize: 56,
-    marginBottom: 16,
-  },
   headline: {
     fontFamily: 'Syne_700Bold',
     fontSize: 26,
     color: '#FFFFFF',
     textAlign: 'center',
     marginBottom: 8,
+    marginTop: 16,
   },
   subtext: {
     fontFamily: 'DMSans_400Regular',
@@ -131,9 +138,6 @@ const styles = StyleSheet.create({
   },
   cardLeft: {
     paddingTop: 2,
-  },
-  cardIcon: {
-    fontSize: 22,
   },
   cardRight: {
     flex: 1,

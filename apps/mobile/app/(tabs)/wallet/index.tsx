@@ -46,11 +46,17 @@ export default function WalletScreen() {
             <Text style={styles.actionBtnIcon}>↑</Text>
             <Text style={styles.actionBtnLabel}>Send</Text>
           </TouchableOpacity>
-          <TouchableOpacity style={[styles.actionBtn, styles.actionBtnGreen]}>
+          <TouchableOpacity
+            style={[styles.actionBtn, styles.actionBtnGreen]}
+            onPress={() => router.push('/(tabs)/wallet/fund')}
+          >
             <Text style={[styles.actionBtnIcon, { color: '#0D0D0D' }]}>+</Text>
             <Text style={[styles.actionBtnLabel, { color: '#0D0D0D' }]}>Add Money</Text>
           </TouchableOpacity>
-          <TouchableOpacity style={styles.actionBtn}>
+          <TouchableOpacity
+            style={styles.actionBtn}
+            onPress={() => router.push('/(tabs)/wallet/withdraw')}
+          >
             <Text style={styles.actionBtnIcon}>↓</Text>
             <Text style={styles.actionBtnLabel}>Withdraw</Text>
           </TouchableOpacity>

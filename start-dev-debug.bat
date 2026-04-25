@@ -55,7 +55,7 @@ REM Start API
 echo ============================================================
 echo Starting API Server...
 echo ============================================================
-start "TORIAPP API (Port 3001)" cmd /k "npm run dev:api"
+start "TORIAPP API (Port 3001)" cmd /k "npm run dev"
 
 REM Wait for API to start
 timeout /t 4 /nobreak

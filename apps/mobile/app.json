@@ -20,7 +20,8 @@
         "NSMicrophoneUsageDescription": "Record voice notes to send in chats.",
         "NSPhotoLibraryUsageDescription": "Share photos and videos from your gallery.",
         "NSFaceIDUsageDescription": "Use Face ID to confirm payments.",
-        "NSContactsUsageDescription": "Find your contacts who use Toriapp."
+        "NSContactsUsageDescription": "Find your contacts who use Toriapp.",
+        "NSLocationWhenInUseUsageDescription": "Detect your location to personalize local context in Toriapp."
       },
       "associatedDomains": ["applinks:toriapp.ng"]
     },
@@ -33,6 +34,8 @@
       "permissions": [
         "CAMERA",
         "READ_CONTACTS",
+        "ACCESS_COARSE_LOCATION",
+        "ACCESS_FINE_LOCATION",
         "RECORD_AUDIO",
         "VIBRATE",
         "RECEIVE_BOOT_COMPLETED",
@@ -48,6 +51,12 @@
           "icon": "./assets/images/notification-icon.png",
           "color": "#00C896",
           "sounds": ["./assets/sounds/message.wav"]
+        }
+      ],
+      [
+        "expo-location",
+        {
+          "locationWhenInUsePermission": "Allow Toriapp to detect your location for local features."
         }
       ],
       [

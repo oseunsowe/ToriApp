@@ -62,7 +62,12 @@ export default function WalletSendScreen() {
           Alert.alert('Invalid Number', 'Enter a valid Nigerian phone number.');
           return;
         }
-        query = normalizePhone(val);
+        const normalized = normalizePhone(val);
+        if (!normalized) {
+          Alert.alert('Invalid Number', 'Enter a valid Nigerian phone number.');
+          return;
+        }
+        query = normalized;
       }
 
       const res = await apiClient.get<{ data: { id: string; username?: string; displayName: string; phoneMasked?: string; avatarUrl?: string }[] }>(`/users/search?q=${encodeURIComponent(query)}`);

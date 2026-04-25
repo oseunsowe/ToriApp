@@ -20,6 +20,7 @@ router.use(requireAuth);
 
 router.get('/balance', ctrl.getBalance);
 router.get('/transactions', ctrl.getTransactions);
+router.get('/resolve-account', ctrl.resolveAccount);  // Verify bank account name (for withdrawals)
 router.post('/fund', ctrl.fundWallet);           // Initiate Paystack payment link
 router.post('/fund/verify', ctrl.verifyFund);    // Verify after WebView callback
 router.post('/send', sendLimit, ctrl.sendMoney);

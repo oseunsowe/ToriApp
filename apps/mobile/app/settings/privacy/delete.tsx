@@ -113,7 +113,7 @@ export default function DeleteAccountScreen() {
                 '✅ Return your Tori Wallet balance first',
                 '🗑️ Delete all your messages from our servers',
                 '🗑️ Remove you from all groups',
-                '🗑️ Delete your profile, stories, and Ajo records',
+                '🗑️ Delete your profile, stories, and Group Piggy records',
                 '🔑 Issue a cryptographic deletion certificate',
                 '⏳ Take 7 days to complete (cancelable)',
               ].map((item, i) => (

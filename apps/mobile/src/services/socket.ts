@@ -1,6 +1,6 @@
 import { io, Socket } from 'socket.io-client';
 
-const API_URL = process.env.EXPO_PUBLIC_API_URL || 'http://localhost:3001';
+const API_URL = process.env.EXPO_PUBLIC_API_URL || 'http://192.168.18.7:3000';
 
 let socket: Socket | null = null;
 
@@ -26,6 +26,7 @@ export function connectSocket(accessToken: string): Socket {
       auth: { token: accessToken },
       rejectUnauthorized: false,
       secure: false,
+      path: '/socket.io/', // Explicit Socket.io path
     });
 
     socket.on('connect', () => {

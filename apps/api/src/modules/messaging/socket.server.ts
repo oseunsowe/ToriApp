@@ -4,6 +4,7 @@ import type { Server as HttpServer } from 'http';
 import Redis from 'ioredis';
 import { verifyToken } from '../auth/auth.service';
 import * as svc from './messaging.service';
+import { notifyMessageReceived } from '../../services/notifications';
 import type {
   ClientToServerEvents,
   ServerToClientEvents,
@@ -104,6 +105,17 @@ export function createSocketServer(httpServer: HttpServer): SocketServer {
         const onlineChecks = await Promise.all(members.map((uid) => svc.isOnline(uid)));
         const offlineMembers = members.filter((_, i) => !onlineChecks[i] && members[i] !== userId);
         await Promise.all(offlineMembers.map((uid) => svc.enqueueOffline(uid, message)));
+
+        // Send push notifications to offline members (non-blocking)
+        const senderInfo = await svc.getSenderInfo(userId);
+        offlineMembers.forEach((memberId) => {
+          notifyMessageReceived(
+            memberId,
+            senderInfo.displayName,
+            message.plaintext || '[Encrypted message]',
+            payload.conversationId
+          ).catch(err => console.error('[Notifications] Push send failed:', err));
+        });
 
         // Ack to sender with server-assigned message ID
         ack({ ok: true, messageId: message.id });

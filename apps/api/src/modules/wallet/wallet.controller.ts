@@ -23,6 +23,19 @@ export async function getBalance(req: Request, res: Response) {
   } catch (err) { return handleError(res, err); }
 }
 
+// ─── Resolve account for withdrawal ────────────────────────────────────────────
+
+export async function resolveAccount(req: Request, res: Response) {
+  try {
+    const { accountNumber, bankCode } = req.query;
+    if (!accountNumber || !bankCode) {
+      return res.status(400).json({ success: false, error: { code: 'VALIDATION_ERROR', message: 'accountNumber and bankCode required.' } });
+    }
+    const data = await svc.resolveAccount(accountNumber as string, bankCode as string);
+    return res.json({ success: true, data });
+  } catch (err) { return handleError(res, err); }
+}
+
 // ─── Transactions ─────────────────────────────────────────────────────────────
 
 export async function getTransactions(req: Request, res: Response) {

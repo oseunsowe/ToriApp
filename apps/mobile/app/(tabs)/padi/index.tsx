@@ -1,7 +1,3 @@
-/**
- * My PADI AI Chat screen
- * Streaming responses, smart suggestions, Pidgin greetings, 24hr privacy
- */
 import { useState, useRef, useEffect } from 'react';
 import {
   View,
@@ -16,6 +12,13 @@ import {
   Alert,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import {
+  ArrowUp,
+  BotMessageSquare,
+  ShieldCheck,
+  Sparkles,
+  Trash2,
+} from 'lucide-react-native';
 import { usePadiStore, type PadiMessage } from '../../../src/stores/padiStore';
 import { useAuthStore } from '../../../src/stores/authStore';
 import { useWalletStore } from '../../../src/stores/walletStore';
@@ -27,7 +30,7 @@ import type { AppLanguage } from '../../../src/utils/pidgin';
 const SUGGESTIONS = [
   'Check my wallet balance',
   'Draft a message to a friend',
-  'When is my next Ajo?',
+  'When is my next Group Piggy payout?',
   'Translate this to Pidgin',
 ];
 
@@ -37,20 +40,18 @@ function MessageBubble({ msg }: { msg: PadiMessage }) {
     <View style={[styles.bubbleWrap, isUser ? styles.bubbleWrapUser : null]}>
       {!isUser && (
         <View style={styles.padiAvatar}>
-          <Text style={styles.padiAvatarText}>🤖</Text>
+          <BotMessageSquare size={14} color="#00C896" strokeWidth={2.2} />
         </View>
       )}
       <View style={[styles.bubble, isUser ? styles.bubbleUser : styles.bubblePadi]}>
         {msg.isStreaming ? (
           <View style={styles.streamingDots}>
-            <Text style={styles.streamingDot}>●</Text>
-            <Text style={styles.streamingDot}>●</Text>
-            <Text style={styles.streamingDot}>●</Text>
+            <View style={styles.streamingDot} />
+            <View style={styles.streamingDot} />
+            <View style={styles.streamingDot} />
           </View>
         ) : (
-          <Text style={[styles.bubbleText, isUser ? styles.bubbleTextUser : null]}>
-            {msg.content}
-          </Text>
+          <Text style={[styles.bubbleText, isUser ? styles.bubbleTextUser : null]}>{msg.content}</Text>
         )}
       </View>
     </View>
@@ -59,21 +60,31 @@ function MessageBubble({ msg }: { msg: PadiMessage }) {
 
 export default function PadiScreen() {
   const insets = useSafeAreaInsets();
-  const { messages, isLoading, sessionId, addMessage, updateLastMessage, setLoading, clearHistory } =
-    usePadiStore();
-  const lang = useAuthStore((s) => s.language) as AppLanguage;
-  const balance = useWalletStore((s) => s.balanceKobo);
+  const {
+    messages,
+    isLoading,
+    sessionId,
+    addMessage,
+    updateLastMessage,
+    setLoading,
+    clearHistory,
+  } = usePadiStore();
+  const lang = useAuthStore((state) => state.language) as AppLanguage;
+  const balance = useWalletStore((state) => state.balanceKobo);
 
   const [inputText, setInputText] = useState('');
   const listRef = useRef<FlatList>(null);
 
-  // Add greeting on first load
   useEffect(() => {
     if (messages.length === 0) {
       addMessage({
         id: 'greeting',
         role: 'assistant',
-        content: `${getGreeting(lang)} 👋\n\nI'm your PADI — your AI paddy from Toriapp.\n\n💰 Wallet: ${formatAmount(balance)}\n\nWetin I fit help you with today?`,
+        content: `${getGreeting(
+          lang
+        )}\n\nI am your PADI, your AI friend from Toriapp.\n\nWallet: ${formatAmount(
+          balance
+        )}\n\nWhat can I help you with today?`,
         createdAt: new Date(),
       });
     }
@@ -87,6 +98,14 @@ export default function PadiScreen() {
     const userText = text.trim();
     if (!userText || isLoading) return;
 
+    const history = messages
+      .filter((message) => !message.isStreaming)
+      .slice(-12)
+      .map((message) => ({
+        role: message.role,
+        content: message.content,
+      }));
+
     setInputText('');
     setLoading(true);
 
@@ -98,10 +117,8 @@ export default function PadiScreen() {
     });
     scrollToBottom();
 
-    // Add streaming placeholder
-    const assistantId = `padi_${Date.now()}`;
     addMessage({
-      id: assistantId,
+      id: `padi_${Date.now()}`,
       role: 'assistant',
       content: '',
       createdAt: new Date(),
@@ -112,6 +129,7 @@ export default function PadiScreen() {
       const res = await api.post<{ data: { reply: string } }>('/ai/chat', {
         sessionId,
         message: userText,
+        history,
       });
 
       updateLastMessage(res.data.data.reply, false);
@@ -131,7 +149,7 @@ export default function PadiScreen() {
   function handleClearHistory() {
     Alert.alert(
       'Clear PADI History',
-      'Your conversation with PADI will be cleared. This is automatic every 24hrs for privacy.',
+      'Your conversation with PADI will be cleared. This also auto-clears every 24 hours for privacy.',
       [
         { text: 'Cancel', style: 'cancel' },
         { text: 'Clear', style: 'destructive', onPress: clearHistory },
@@ -140,59 +158,60 @@ export default function PadiScreen() {
   }
 
   return (
-    <KeyboardAvoidingView
-      behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
-      style={{ flex: 1 }}
-    >
+    <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : 'height'} style={{ flex: 1 }}>
       <View style={[styles.container, { paddingTop: insets.top }]}>
-        {/* Header */}
         <View style={styles.header}>
           <View style={styles.headerLeft}>
             <View style={styles.padiHeaderAvatar}>
-              <Text style={styles.padiHeaderAvatarText}>🤖</Text>
+              <BotMessageSquare size={20} color="#00C896" strokeWidth={2.2} />
             </View>
             <View>
-              <Text style={styles.headerTitle}>My PADI</Text>
-              <Text style={styles.headerSub}>Your AI Paddy from Toriapp</Text>
+              <View style={styles.titleRow}>
+                <Text style={styles.headerTitle}>My PADI</Text>
+                <Sparkles size={12} color="#00C896" strokeWidth={2.2} />
+              </View>
+              <Text style={styles.headerSub}>Your AI assistant for chats, wallet and Group Piggy</Text>
             </View>
           </View>
-          <TouchableOpacity onPress={handleClearHistory} style={styles.clearBtn}>
-            <Text style={styles.clearBtnText}>🗑️</Text>
+          <TouchableOpacity onPress={handleClearHistory} style={styles.clearBtn} activeOpacity={0.8}>
+            <Trash2 size={18} color="#A0A0A0" strokeWidth={2.1} />
           </TouchableOpacity>
         </View>
 
-        {/* Messages */}
         <FlatList
           ref={listRef}
           data={messages}
           renderItem={({ item }) => <MessageBubble msg={item} />}
-          keyExtractor={(m) => m.id}
+          keyExtractor={(message) => message.id}
           contentContainerStyle={styles.listContent}
           onContentSizeChange={scrollToBottom}
           showsVerticalScrollIndicator={false}
         />
 
-        {/* Suggestion chips */}
         {messages.length <= 1 && (
           <View style={styles.suggestionsRow}>
-            {SUGGESTIONS.map((s, i) => (
-              <TouchableOpacity key={i} style={styles.chip} onPress={() => sendMessage(s)}>
-                <Text style={styles.chipText}>{s}</Text>
+            {SUGGESTIONS.map((suggestion, index) => (
+              <TouchableOpacity
+                key={index}
+                style={styles.chip}
+                onPress={() => sendMessage(suggestion)}
+                activeOpacity={0.8}
+              >
+                <Text style={styles.chipText}>{suggestion}</Text>
               </TouchableOpacity>
             ))}
           </View>
         )}
 
-        {/* Privacy note */}
-        <Text style={styles.privacyNote}>
-          🔒 Your chat with PADI is private. Clears every 24hrs.
-        </Text>
+        <View style={styles.privacyRow}>
+          <ShieldCheck size={12} color="#4F9F87" strokeWidth={2.2} />
+          <Text style={styles.privacyNote}>Your chat with PADI is private. Clears every 24 hours.</Text>
+        </View>
 
-        {/* Input */}
         <View style={[styles.inputBar, { paddingBottom: insets.bottom + 8 }]}>
           <TextInput
             style={styles.input}
-            placeholder={lang === 'pcm' ? 'Ask My PADI anything...' : 'Ask My PADI anything...'}
+            placeholder="Ask My PADI anything..."
             placeholderTextColor="#555555"
             value={inputText}
             onChangeText={setInputText}
@@ -206,11 +225,12 @@ export default function PadiScreen() {
             style={[styles.sendBtn, (!inputText.trim() || isLoading) && styles.sendBtnDisabled]}
             onPress={() => sendMessage(inputText)}
             disabled={!inputText.trim() || isLoading}
+            activeOpacity={0.8}
           >
             {isLoading ? (
               <ActivityIndicator size="small" color="#0D0D0D" />
             ) : (
-              <Text style={styles.sendBtnText}>↑</Text>
+              <ArrowUp size={18} color="#0D0D0D" strokeWidth={2.5} />
             )}
           </TouchableOpacity>
         </View>
@@ -234,18 +254,23 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 12,
+    flexShrink: 1,
   },
   padiHeaderAvatar: {
     width: 40,
     height: 40,
     borderRadius: 20,
     backgroundColor: '#00C89620',
-    borderWidth: 2,
+    borderWidth: 1.5,
     borderColor: '#00C896',
     alignItems: 'center',
     justifyContent: 'center',
   },
-  padiHeaderAvatarText: { fontSize: 20 },
+  titleRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+  },
   headerTitle: {
     fontFamily: 'Syne_700Bold',
     fontSize: 16,
@@ -255,9 +280,16 @@ const styles = StyleSheet.create({
     fontFamily: 'DMSans_400Regular',
     fontSize: 11,
     color: '#666666',
+    marginTop: 2,
   },
-  clearBtn: { padding: 8 },
-  clearBtnText: { fontSize: 20 },
+  clearBtn: {
+    width: 34,
+    height: 34,
+    borderRadius: 17,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: '#161616',
+  },
   listContent: {
     paddingHorizontal: 16,
     paddingVertical: 12,
@@ -281,8 +313,9 @@ const styles = StyleSheet.create({
     backgroundColor: '#00C89615',
     alignItems: 'center',
     justifyContent: 'center',
+    borderWidth: 1,
+    borderColor: '#00C89650',
   },
-  padiAvatarText: { fontSize: 14 },
   bubble: {
     borderRadius: 16,
     paddingHorizontal: 14,
@@ -306,12 +339,15 @@ const styles = StyleSheet.create({
   bubbleTextUser: { color: '#0D0D0D' },
   streamingDots: {
     flexDirection: 'row',
-    gap: 4,
+    alignItems: 'center',
+    gap: 5,
     paddingVertical: 4,
   },
   streamingDot: {
-    fontSize: 10,
-    color: '#00C896',
+    width: 6,
+    height: 6,
+    borderRadius: 3,
+    backgroundColor: '#00C896',
   },
   suggestionsRow: {
     flexDirection: 'row',
@@ -333,12 +369,18 @@ const styles = StyleSheet.create({
     fontSize: 12,
     color: '#CCCCCC',
   },
+  privacyRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+    paddingVertical: 6,
+  },
   privacyNote: {
     fontFamily: 'DMSans_400Regular',
     fontSize: 10,
-    color: '#444444',
+    color: '#4F9F87',
     textAlign: 'center',
-    paddingVertical: 6,
   },
   inputBar: {
     flexDirection: 'row',
@@ -371,10 +413,4 @@ const styles = StyleSheet.create({
     marginBottom: 2,
   },
   sendBtnDisabled: { opacity: 0.4 },
-  sendBtnText: {
-    fontFamily: 'Syne_700Bold',
-    fontSize: 20,
-    color: '#0D0D0D',
-    lineHeight: 24,
-  },
 });

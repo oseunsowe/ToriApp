@@ -18,7 +18,7 @@ cd /d "%~dp0"
 
 REM Start API in background (optional)
 echo [1] Starting API Server (background)...
-start "TORIAPP API (Port 3001)" cmd /k "npm run dev:api"
+start "TORIAPP API (Port 3001)" cmd /k "npm run dev"
 timeout /t 3 /nobreak
 
 REM Go directly to mobile folder and run Expo

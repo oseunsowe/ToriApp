@@ -77,4 +77,10 @@ router.delete('/2fa', requireAuth, ctrl.disable2FA);
 // Profile setup (after OTP verification)
 router.post('/setup-username', requireAuth, ctrl.setupUsername);
 
+// ─── DEV MODE ONLY ────────────────────────────────────────────────────────────
+// Demo login for testing (only works in development)
+if (process.env.NODE_ENV !== 'production') {
+  router.post('/dev-login', ctrl.devLogin);
+}
+
 export { router as authRouter };

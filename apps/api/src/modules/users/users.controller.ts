@@ -17,9 +17,14 @@ const PushTokenSchema = z.object({
   token: z.string().min(10).max(200),
 });
 
-const PublicKeySchema = z.object({
-  publicKey: z.string().length(66), // secp256k1 compressed hex: 02/03 + 32 bytes = 66 chars
-});
+const PublicKeySchema = z
+  .object({
+    publicKey: z.string().length(66).optional(),
+    publicKeyHex: z.string().length(66).optional(),
+  })
+  .refine((value) => Boolean(value.publicKey || value.publicKeyHex), {
+    message: 'publicKey or publicKeyHex is required',
+  });
 
 const BulkPresenceSchema = z.object({
   userIds: z.array(z.string().uuid()).min(1).max(100),
@@ -129,8 +134,9 @@ export async function deletePushToken(req: Request, res: Response) {
 
 export async function savePublicKey(req: Request, res: Response) {
   try {
-    const { publicKey } = PublicKeySchema.parse(req.body);
-    await usersService.savePublicKey(req.userId, publicKey);
+    const { publicKey, publicKeyHex } = PublicKeySchema.parse(req.body);
+    const key = publicKey ?? publicKeyHex!;
+    await usersService.savePublicKey(req.userId, key);
     return res.json({ success: true, data: { message: 'Public key registered.' } });
   } catch (err) { return handleError(res, err); }
 }
@@ -139,7 +145,7 @@ export async function getPublicKeyForUser(req: Request, res: Response) {
   try {
     const key = await usersService.getPublicKey(req.params.id);
     if (!key) return res.status(404).json({ success: false, error: { code: 'NOT_FOUND', message: 'Public key not found.' } });
-    return res.json({ success: true, data: { publicKey: key } });
+    return res.json({ success: true, data: { publicKey: key, publicKeyHex: key } });
   } catch (err) { return handleError(res, err); }
 }
 

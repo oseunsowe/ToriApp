@@ -43,9 +43,9 @@ export default function AjoScreen() {
     <View style={[styles.container, { paddingTop: insets.top }]}>
       {/* Header */}
       <View style={styles.header}>
-        <Text style={styles.headerTitle}>Ajo Groups 💰</Text>
+        <Text style={styles.headerTitle}>Group Piggy Circles 💰</Text>
         <TouchableOpacity style={styles.createBtn} onPress={() => router.push('/(tabs)/ajo/create')}>
-          <Text style={styles.createBtnText}>+ Create Ajo</Text>
+          <Text style={styles.createBtnText}>+ Create Group Piggy</Text>
         </TouchableOpacity>
       </View>
 
@@ -60,14 +60,13 @@ export default function AjoScreen() {
         {!groups?.length && !isLoading && (
           <View style={styles.explainer}>
             <Text style={styles.explainerIcon}>🤝</Text>
-            <Text style={styles.explainerTitle}>What is Ajo?</Text>
+            <Text style={styles.explainerTitle}>What is Group Piggy?</Text>
             <Text style={styles.explainerText}>
-              Ajo (also called Esusu) is a rotating savings group. A group of people contribute
-              the same amount each period, and one member gets the full pot in rotation. It's a
-              trusted savings tradition across Nigeria.
+              Group Piggy is our rotating savings circle feature. Members contribute the same amount
+              each cycle, and one member receives the full pot in rotation.
             </Text>
             <TouchableOpacity style={styles.createBtnLarge} onPress={() => router.push('/(tabs)/ajo/create')}>
-              <Text style={styles.createBtnLargeText}>Start Your First Ajo →</Text>
+              <Text style={styles.createBtnLargeText}>Start Your First Group Piggy →</Text>
             </TouchableOpacity>
           </View>
         )}

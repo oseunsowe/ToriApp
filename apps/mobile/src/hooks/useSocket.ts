@@ -15,7 +15,7 @@ import type {
   ClientToServerEvents,
 } from '@toriapp/shared';
 
-const SOCKET_URL = process.env.EXPO_PUBLIC_API_URL ?? 'http://10.0.2.2:3001';
+const SOCKET_URL = process.env.EXPO_PUBLIC_API_URL ?? 'http://192.168.18.7:3000';
 
 type ToriSocket = Socket<ServerToClientEvents, ClientToServerEvents>;
 

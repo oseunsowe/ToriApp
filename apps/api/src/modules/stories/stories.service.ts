@@ -1,6 +1,6 @@
-import { eq, gt, and, asc, lte } from 'drizzle-orm';
+import { eq, gt, and, asc, lte, inArray } from 'drizzle-orm';
 import { v4 as uuidv4 } from 'uuid';
-import { db, statusPosts, conversationMembers } from '../../db';
+import { db, statusPosts, conversationMembers, users } from '../../db';
 import { uploadMedia } from '../../lib/cloudinary';
 
 export class StoryError extends Error {
@@ -62,19 +62,45 @@ export async function postStory(
 export async function getStoriesFeed(viewerId: string) {
   const now = new Date();
 
-  // Get all contact IDs from the viewer's conversation memberships
+  // Get viewer conversation IDs
   const memberships = await db
     .select({ conversationId: conversationMembers.conversationId })
     .from(conversationMembers)
     .where(eq(conversationMembers.userId, viewerId));
 
   const conversationIds = memberships.map((m) => m.conversationId);
+  const contactUserIds = new Set<string>();
 
-  // Fetch all non-expired stories visible to this viewer
+  if (conversationIds.length > 0) {
+    const members = await db
+      .select({ userId: conversationMembers.userId })
+      .from(conversationMembers)
+      .where(inArray(conversationMembers.conversationId, conversationIds));
+
+    for (const member of members) {
+      if (member.userId !== viewerId) contactUserIds.add(member.userId);
+    }
+  }
+
   const allStories = await db
-    .select()
+    .select({
+      id: statusPosts.id,
+      userId: statusPosts.userId,
+      type: statusPosts.type,
+      ciphertext: statusPosts.ciphertext,
+      mediaUrl: statusPosts.mediaUrl,
+      thumbnailUrl: statusPosts.thumbnailUrl,
+      bgColor: statusPosts.bgColor,
+      seenBy: statusPosts.seenBy,
+      expiresAt: statusPosts.expiresAt,
+      createdAt: statusPosts.createdAt,
+      visibility: statusPosts.visibility,
+      displayName: users.displayName,
+      avatarUrl: users.avatarUrl,
+    })
     .from(statusPosts)
-    .where(gt(statusPosts.expiresAt, now))
+    .innerJoin(users, eq(users.id, statusPosts.userId))
+    .where(and(gt(statusPosts.expiresAt, now), eq(users.isActive, true)))
     .orderBy(asc(statusPosts.createdAt));
 
   // Apply visibility filter
@@ -83,31 +109,87 @@ export async function getStoriesFeed(viewerId: string) {
     if (s.visibility === 'everyone') return true;
     if (s.visibility === 'contacts') {
       // "contacts" = users who share at least one conversation
-      return conversationIds.length > 0; // Simplified: true if viewer has any contact
+      return contactUserIds.has(s.userId);
     }
     return false;
   });
 
-  // Group by userId, separate seen vs unseen
-  const seenMap = new Map<string, typeof visible>();
-  const unseenMap = new Map<string, typeof visible>();
+  type FeedGroup = {
+    userId: string;
+    displayName: string;
+    avatarUrl: string | null;
+    hasUnseen: boolean;
+    stories: Array<{
+      id: string;
+      userId: string;
+      type: 'text' | 'image' | 'video';
+      ciphertext: string | null;
+      mediaUrl: string | null;
+      thumbnailUrl: string | null;
+      bgColor: string | null;
+      createdAt: Date;
+      expiresAt: Date;
+      seen: boolean;
+    }>;
+  };
+
+  const grouped = new Map<string, FeedGroup>();
 
   for (const story of visible) {
-    const seen = (story.seenBy as string[]).includes(viewerId);
-    const map = seen ? seenMap : unseenMap;
-    if (!map.has(story.userId)) map.set(story.userId, []);
-    map.get(story.userId)!.push(story);
+    const seenBy = (story.seenBy as string[]) ?? [];
+    const seen = story.userId === viewerId || seenBy.includes(viewerId);
+    const existing = grouped.get(story.userId);
+
+    if (!existing) {
+      grouped.set(story.userId, {
+        userId: story.userId,
+        displayName: story.displayName,
+        avatarUrl: story.avatarUrl ?? null,
+        hasUnseen: story.userId !== viewerId && !seen,
+        stories: [
+          {
+            id: story.id,
+            userId: story.userId,
+            type: story.type,
+            ciphertext: story.ciphertext ?? null,
+            mediaUrl: story.mediaUrl ?? null,
+            thumbnailUrl: story.thumbnailUrl ?? null,
+            bgColor: story.bgColor ?? '#1A1A1A',
+            createdAt: story.createdAt,
+            expiresAt: story.expiresAt,
+            seen,
+          },
+        ],
+      });
+      continue;
+    }
+
+    existing.stories.push({
+      id: story.id,
+      userId: story.userId,
+      type: story.type,
+      ciphertext: story.ciphertext ?? null,
+      mediaUrl: story.mediaUrl ?? null,
+      thumbnailUrl: story.thumbnailUrl ?? null,
+      bgColor: story.bgColor ?? '#1A1A1A',
+      createdAt: story.createdAt,
+      expiresAt: story.expiresAt,
+      seen,
+    });
+    existing.hasUnseen = existing.hasUnseen || (story.userId !== viewerId && !seen);
   }
 
-  // Build feed: unseen users first, then seen, each sorted newest-last
-  const feed = [
-    ...Array.from(unseenMap.entries()),
-    ...Array.from(seenMap.entries()),
-  ].map(([userId, stories]) => ({
-    userId,
-    stories: stories.sort((a, b) => a.createdAt.getTime() - b.createdAt.getTime()),
-    hasUnseen: unseenMap.has(userId),
-  }));
+  const feed = Array.from(grouped.values())
+    .map((group) => ({
+      ...group,
+      stories: group.stories.sort((a, b) => a.createdAt.getTime() - b.createdAt.getTime()),
+    }))
+    .sort((a, b) => {
+      if (a.hasUnseen !== b.hasUnseen) return a.hasUnseen ? -1 : 1;
+      const aLast = a.stories[a.stories.length - 1]?.createdAt?.getTime() ?? 0;
+      const bLast = b.stories[b.stories.length - 1]?.createdAt?.getTime() ?? 0;
+      return bLast - aLast;
+    });
 
   return feed;
 }

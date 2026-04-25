@@ -86,7 +86,7 @@ export default function CreateAjoScreen() {
     onSuccess: (data) => {
       queryClient.invalidateQueries({ queryKey: ['ajo-groups'] });
       Alert.alert(
-        'Ajo Created! 💰',
+        'Group Piggy Created! 💰',
         `"${name}" is ready. Share with your group members to start collecting.`,
         [
           {
@@ -99,7 +99,7 @@ export default function CreateAjoScreen() {
       );
     },
     onError: (err: Error) => {
-      Alert.alert('Failed', err.message ?? 'Could not create Ajo group.');
+      Alert.alert('Failed', err.message ?? 'Could not create Group Piggy group.');
     },
   });
 
@@ -126,7 +126,7 @@ export default function CreateAjoScreen() {
     } else {
       // Final step — submit
       if (!conversationId) {
-        Alert.alert('Select a conversation', 'Pick the group chat this Ajo belongs to.');
+        Alert.alert('Select a conversation', 'Pick the group chat this Group Piggy belongs to.');
         return;
       }
       createMutation.mutate();
@@ -149,7 +149,7 @@ export default function CreateAjoScreen() {
             <Text style={styles.backIcon}>←</Text>
           </TouchableOpacity>
           <View style={styles.headerCenter}>
-            <Text style={styles.headerTitle}>Create Ajo Group</Text>
+            <Text style={styles.headerTitle}>Create Group Piggy</Text>
             <StepDots step={step} total={TOTAL_STEPS} />
           </View>
           <View style={styles.backBtn} />
@@ -165,7 +165,7 @@ export default function CreateAjoScreen() {
             <View style={styles.stepContent}>
               <Text style={styles.stepTitle}>Name & Amount</Text>
               <Text style={styles.stepSubtitle}>
-                Give your Ajo a name and set how much each member contributes per cycle.
+                Give your Group Piggy a name and set how much each member contributes per cycle.
               </Text>
 
               <Text style={styles.fieldLabel}>Group Name</Text>
@@ -173,7 +173,7 @@ export default function CreateAjoScreen() {
                 style={styles.input}
                 value={name}
                 onChangeText={setName}
-                placeholder="E.g. Abuja Market Women Ajo"
+                placeholder="E.g. Abuja Market Women Group Piggy"
                 placeholderTextColor="#444444"
                 maxLength={80}
                 returnKeyType="next"
@@ -230,7 +230,7 @@ export default function CreateAjoScreen() {
             <View style={styles.stepContent}>
               <Text style={styles.stepTitle}>Group Size</Text>
               <Text style={styles.stepSubtitle}>
-                How many members will be in this Ajo? The rotation will be randomly assigned when the group fills up.
+                How many members will be in this Group Piggy? The rotation will be randomly assigned when the group fills up.
               </Text>
 
               <Text style={styles.fieldLabel}>Number of Members</Text>
@@ -291,7 +291,7 @@ export default function CreateAjoScreen() {
             <View style={styles.stepContent}>
               <Text style={styles.stepTitle}>Link to a Chat</Text>
               <Text style={styles.stepSubtitle}>
-                Pick the group chat where your Ajo members are. Contributions and payouts will be announced there.
+                Pick the group chat where your Group Piggy members are. Contributions and payouts will be announced there.
               </Text>
 
               {conversations && conversations.length > 0 ? (
@@ -325,7 +325,7 @@ export default function CreateAjoScreen() {
                   {conversations.filter((c) => c.type === 'group').length === 0 && (
                     <View style={styles.noGroupsBox}>
                       <Text style={styles.noGroupsText}>
-                        No group chats found. Create a group conversation first, then come back to start an Ajo.
+                        No group chats found. Create a group conversation first, then come back to start a Group Piggy.
                       </Text>
                     </View>
                   )}
@@ -350,7 +350,7 @@ export default function CreateAjoScreen() {
               <ActivityIndicator size="small" color="#0D0D0D" />
             ) : (
               <Text style={styles.ctaBtnText}>
-                {step < TOTAL_STEPS ? `Next →` : 'Create Ajo Group'}
+                {step < TOTAL_STEPS ? `Next →` : 'Create Group Piggy'}
               </Text>
             )}
           </TouchableOpacity>

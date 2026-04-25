@@ -1,7 +1,3 @@
-/**
- * Chat List — Home screen
- * FlashList virtualized list, Tori Wallet strip, Stories row, filter tabs
- */
 import { useState, useCallback, useEffect, useRef } from 'react';
 import {
   View,
@@ -13,26 +9,36 @@ import {
   RefreshControl,
   Pressable,
   Alert,
+  Image,
+  Modal,
 } from 'react-native';
 import { router } from 'expo-router';
 import { FlashList } from '@shopify/flash-list';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useQuery } from '@tanstack/react-query';
+import {
+  ArrowUp,
+  EllipsisVertical,
+  MapPin,
+  PencilLine,
+  Plus,
+  Search,
+  X,
+} from 'lucide-react-native';
 import { useChatStore, type ConversationPreview } from '../../../src/stores/chatStore';
-import { useAuthStore } from '../../../src/stores/authStore';
 import { useWalletStore } from '../../../src/stores/walletStore';
 import { api } from '../../../src/services/api';
 import { formatConversationTime } from '../../../src/utils/formatTime';
 import { formatAmountCompact } from '@toriapp/shared';
 import { SwipeableChatRow } from '../../../src/components/chat/SwipeableChatRow';
 import { Avatar } from '../../../src/components/ui/Avatar';
+import { getSavedLocationLabel } from '../../../src/services/onboarding';
+import { useAuthStore } from '../../../src/stores/authStore';
 
 type FilterTab = 'all' | 'unread' | 'groups' | 'ajo';
 
-// ─── Wallet Strip ─────────────────────────────────────────────────────────────
-
 function WalletStrip() {
-  const balance = useWalletStore((s) => s.balanceKobo);
+  const balance = useWalletStore((state) => state.balanceKobo);
   const formatted = formatAmountCompact(balance);
 
   return (
@@ -46,18 +52,15 @@ function WalletStrip() {
         <Text style={styles.walletBalance}>{formatted}</Text>
       </View>
       <View style={styles.walletActions}>
-        <TouchableOpacity
-          style={styles.walletBtn}
-          onPress={() => router.push('/(tabs)/wallet')}
-        >
-          <Text style={styles.walletBtnIcon}>↑</Text>
+        <TouchableOpacity style={styles.walletBtn} onPress={() => router.push('/(tabs)/wallet')}>
+          <ArrowUp size={14} color="#FFFFFF" strokeWidth={2.2} />
           <Text style={styles.walletBtnLabel}>Send</Text>
         </TouchableOpacity>
         <TouchableOpacity
           style={[styles.walletBtn, styles.walletBtnGreen]}
           onPress={() => router.push('/(tabs)/wallet')}
         >
-          <Text style={[styles.walletBtnIcon, { color: '#0D0D0D' }]}>+</Text>
+          <Plus size={14} color="#0D0D0D" strokeWidth={2.4} />
           <Text style={[styles.walletBtnLabel, { color: '#0D0D0D' }]}>Add</Text>
         </TouchableOpacity>
       </View>
@@ -65,50 +68,101 @@ function WalletStrip() {
   );
 }
 
-// ─── Stories Row ──────────────────────────────────────────────────────────────
-
-interface StoryUser {
+interface StoryFeedStory {
   id: string;
+  userId: string;
+  type: 'text' | 'image' | 'video';
+  ciphertext?: string | null;
+  mediaUrl?: string | null;
+  thumbnailUrl?: string | null;
+  bgColor?: string | null;
+  createdAt: string;
+  expiresAt: string;
+  seen: boolean;
+}
+
+interface StoryFeedUser {
+  userId: string;
   displayName: string;
-  avatarUrl?: string;
+  avatarUrl?: string | null;
+  stories: StoryFeedStory[];
   hasUnseen: boolean;
 }
 
-interface StoryFeedItem {
-  userId: string;
-  stories: Array<{ userId: string; type: string; ciphertext?: string; mediaUrl?: string; createdAt: string }>;
-  hasUnseen: boolean;
+function formatStoryTimestamp(timestamp: string) {
+  const date = new Date(timestamp);
+  if (Number.isNaN(date.getTime())) return '';
+  return date.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
 }
 
 function StoriesRow() {
-  const user = useAuthStore((s) => s.user);
+  const myUserId = useAuthStore((state) => state.user?.id);
+  const [activeStoryUser, setActiveStoryUser] = useState<StoryFeedUser | null>(null);
+  const [activeStoryIndex, setActiveStoryIndex] = useState(0);
 
-  // Fetch stories feed
   const { data: storyFeed = [] } = useQuery({
     queryKey: ['stories-feed'],
     queryFn: async () => {
-      const res = await api.get<{ data: StoryFeedItem[] }>('/stories/feed');
-      return res.data.data ?? [];
+      try {
+        const res = await api.get<{ data: StoryFeedUser[] }>('/stories/feed');
+        return res.data.data ?? [];
+      } catch {
+        if (__DEV__) {
+          console.warn('[Chats] Stories fetch failed; using empty feed in dev.');
+        }
+        return [];
+      }
     },
-    staleTime: 60000, // 1 minute
+    staleTime: 60000,
   });
 
-  // Transform to StoryUser shape
-  const stories: StoryUser[] = storyFeed.map((item) => ({
-    id: item.userId,
-    displayName: item.userId.slice(0, 8), // UUID slice; ideal: join with users table
-    hasUnseen: item.hasUnseen,
-  }));
+  const stories = storyFeed.filter((item) => item.userId !== myUserId);
+  const activeStory = activeStoryUser?.stories[activeStoryIndex];
+
+  const openStoryUser = (storyUser: StoryFeedUser) => {
+    const firstUnseen = storyUser.stories.findIndex((story) => !story.seen);
+    setActiveStoryIndex(firstUnseen >= 0 ? firstUnseen : 0);
+    setActiveStoryUser(storyUser);
+  };
+
+  const closeStoryViewer = () => {
+    setActiveStoryUser(null);
+    setActiveStoryIndex(0);
+  };
+
+  const goToPreviousStory = () => {
+    if (!activeStoryUser) return;
+    if (activeStoryIndex > 0) {
+      setActiveStoryIndex((prev) => prev - 1);
+      return;
+    }
+    closeStoryViewer();
+  };
+
+  const goToNextStory = () => {
+    if (!activeStoryUser) return;
+    if (activeStoryIndex < activeStoryUser.stories.length - 1) {
+      setActiveStoryIndex((prev) => prev + 1);
+      return;
+    }
+    closeStoryViewer();
+  };
+
+  useEffect(() => {
+    if (!activeStory || !activeStoryUser) return;
+    if (activeStoryUser.userId === myUserId) return;
+
+    api.post(`/stories/${activeStory.id}/view`).catch(() => undefined);
+  }, [activeStory?.id, activeStoryUser?.userId, myUserId]);
 
   return (
     <View style={styles.storiesSection}>
       <Text style={styles.storiesLabel}>TORI (STORIES)</Text>
       <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.storiesScroll}>
-        {/* My Tori (add story) */}
         <TouchableOpacity style={styles.storyItem}>
           <View style={styles.storyAvatarWrap}>
             <View style={[styles.storyAvatar, styles.storyAvatarAdd]}>
-              <Text style={styles.storyAddIcon}>+</Text>
+              <Plus size={20} color="#00C896" strokeWidth={2.3} />
             </View>
           </View>
           <Text style={styles.storyName} numberOfLines={1}>
@@ -116,31 +170,66 @@ function StoriesRow() {
           </Text>
         </TouchableOpacity>
 
-        {stories.map((s) => (
-          <TouchableOpacity key={s.id} style={styles.storyItem}>
+        {stories.map((story) => (
+          <TouchableOpacity key={story.userId} style={styles.storyItem} onPress={() => openStoryUser(story)}>
             <View
               style={[
                 styles.storyAvatarWrap,
-                s.hasUnseen ? styles.storyRingUnseen : styles.storyRingSeen,
+                story.hasUnseen ? styles.storyRingUnseen : styles.storyRingSeen,
               ]}
             >
               <View style={styles.storyAvatar}>
-                <Text style={styles.storyInitial}>
-                  {s.displayName.slice(0, 1).toUpperCase()}
-                </Text>
+                {story.avatarUrl ? (
+                  <Image source={{ uri: story.avatarUrl }} style={styles.storyAvatarImage} />
+                ) : (
+                  <Text style={styles.storyInitial}>{story.displayName.slice(0, 1).toUpperCase()}</Text>
+                )}
               </View>
             </View>
             <Text style={styles.storyName} numberOfLines={1}>
-              {s.displayName.split(' ')[0]}
+              {story.displayName.split(' ')[0]}
             </Text>
           </TouchableOpacity>
         ))}
       </ScrollView>
+
+      <Modal visible={Boolean(activeStoryUser && activeStory)} transparent animationType="fade" onRequestClose={closeStoryViewer}>
+        <View style={styles.storyViewerOverlay}>
+          <View style={styles.storyViewerHeader}>
+            <Avatar
+              initials={activeStoryUser?.displayName ?? 'T'}
+              imageUrl={activeStoryUser?.avatarUrl}
+              size={34}
+            />
+            <View style={styles.storyViewerHeaderText}>
+              <Text style={styles.storyViewerTitle}>{activeStoryUser?.displayName ?? 'Story'}</Text>
+              <Text style={styles.storyViewerTime}>
+                {activeStory ? formatStoryTimestamp(activeStory.createdAt) : ''}
+              </Text>
+            </View>
+            <TouchableOpacity onPress={closeStoryViewer} style={styles.storyCloseButton}>
+              <X size={20} color="#FFFFFF" strokeWidth={2.2} />
+            </TouchableOpacity>
+          </View>
+
+          {activeStory ? (
+            <View style={styles.storyViewerBody}>
+              <Pressable style={styles.storyNavLeft} onPress={goToPreviousStory} />
+              <Pressable style={styles.storyNavRight} onPress={goToNextStory} />
+              {activeStory.type === 'image' && activeStory.mediaUrl ? (
+                <Image source={{ uri: activeStory.mediaUrl }} style={styles.storyViewerImage} resizeMode="cover" />
+              ) : (
+                <View style={[styles.storyViewerTextCard, { backgroundColor: activeStory.bgColor ?? '#1A1A1A' }]}>
+                  <Text style={styles.storyViewerText}>{activeStory.ciphertext ?? 'No story content.'}</Text>
+                </View>
+              )}
+            </View>
+          ) : null}
+        </View>
+      </Modal>
     </View>
   );
 }
-
-// ─── Conversation Row ─────────────────────────────────────────────────────────
 
 function ConversationRow({ convo }: { convo: ConversationPreview }) {
   const initials = convo.name.slice(0, 2).toUpperCase();
@@ -149,19 +238,19 @@ function ConversationRow({ convo }: { convo: ConversationPreview }) {
   const swipeActions = [
     {
       label: 'Archive',
-      icon: '📥',
+      icon: 'archive',
       color: '#2A2A5A',
       onPress: () => Alert.alert('Archived', `"${convo.name}" archived.`),
     },
     {
       label: 'Mute',
-      icon: '🔇',
+      icon: 'mute',
       color: '#3A3A1A',
       onPress: () => Alert.alert('Muted', `"${convo.name}" muted for 8 hours.`),
     },
     {
       label: 'Delete',
-      icon: '🗑️',
+      icon: 'delete',
       color: '#4A1A1A',
       onPress: () =>
         Alert.alert(
@@ -181,48 +270,37 @@ function ConversationRow({ convo }: { convo: ConversationPreview }) {
 
   return (
     <SwipeableChatRow actions={swipeActions}>
-      <Pressable
-        style={styles.convoRow}
-        onPress={() => router.push(`/(tabs)/chats/${convo.id}`)}
-      >
-      {/* Avatar */}
-      <View style={styles.avatarWrap}>
-        <Avatar initials={initials} size={56} />
-        {convo.isOnline && <View style={styles.onlineDot} />}
-        {convo.unreadCount > 0 && (
-          <View style={styles.unreadBadge}>
-            <Text style={styles.unreadCount}>
-              {convo.unreadCount > 99 ? '99+' : convo.unreadCount}
-            </Text>
-          </View>
-        )}
-      </View>
-
-      {/* Text */}
-      <View style={styles.convoText}>
-        <View style={styles.convoTopRow}>
-          <Text style={styles.convoName} numberOfLines={1}>
-            {convo.name}
-          </Text>
-          {convo.lastMessageAt && (
-            <Text style={styles.convoTime}>
-              {formatConversationTime(convo.lastMessageAt)}
-            </Text>
+      <Pressable style={styles.convoRow} onPress={() => router.push(`/(tabs)/chats/${convo.id}`)}>
+        <View style={styles.avatarWrap}>
+          <Avatar initials={initials} size={56} imageUrl={convo.avatarUrl} />
+          {convo.isOnline && <View style={styles.onlineDot} />}
+          {convo.unreadCount > 0 && (
+            <View style={styles.unreadBadge}>
+              <Text style={styles.unreadCount}>{convo.unreadCount > 99 ? '99+' : convo.unreadCount}</Text>
+            </View>
           )}
         </View>
-        <Text
-          style={[styles.convoPreview, convo.unreadCount > 0 && styles.convoPreviewUnread]}
-          numberOfLines={1}
-        >
-          {convo.lastMessageText ?? ''}
-        </Text>
-      </View>
+
+        <View style={styles.convoText}>
+          <View style={styles.convoTopRow}>
+            <Text style={styles.convoName} numberOfLines={1}>
+              {convo.name}
+            </Text>
+            {convo.lastMessageAt && (
+              <Text style={styles.convoTime}>{formatConversationTime(convo.lastMessageAt)}</Text>
+            )}
+          </View>
+          <Text
+            style={[styles.convoPreview, convo.unreadCount > 0 && styles.convoPreviewUnread]}
+            numberOfLines={1}
+          >
+            {convo.lastMessageText ?? ''}
+          </Text>
+        </View>
       </Pressable>
     </SwipeableChatRow>
   );
 }
-
-// ─── Main screen ──────────────────────────────────────────────────────────────
 
 export default function ChatsScreen() {
   const insets = useSafeAreaInsets();
@@ -231,28 +309,53 @@ export default function ChatsScreen() {
   const [isSearching, setIsSearching] = useState(false);
   const [searchInput, setSearchInput] = useState('');
   const [searchQuery, setSearchQuery] = useState('');
+  const [locationLabel, setLocationLabel] = useState('Nigeria');
   const searchRef = useRef<TextInput>(null);
   const debounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
-  const conversations = useChatStore((s) => s.conversations);
-  const setConversations = useChatStore((s) => s.setConversations);
+  const conversations = useChatStore((state) => state.conversations);
+  const setConversations = useChatStore((state) => state.setConversations);
+
+  useEffect(() => {
+    let mounted = true;
+
+    const loadLocation = async () => {
+      const savedLabel = await getSavedLocationLabel();
+      if (mounted && savedLabel) setLocationLabel(savedLabel);
+    };
+
+    loadLocation().catch(() => undefined);
+    return () => {
+      mounted = false;
+    };
+  }, []);
 
   const { refetch } = useQuery({
     queryKey: ['conversations'],
     queryFn: async () => {
-      const res = await api.get<{ data: ConversationPreview[] }>('/messages/conversations');
-      setConversations(res.data.data);
-      return res.data.data;
+      try {
+        const res = await api.get<{ data: ConversationPreview[] }>('/messages/conversations');
+        const serverConversations = res.data.data ?? [];
+        setConversations(serverConversations);
+        return serverConversations;
+      } catch {
+        if (__DEV__) {
+          console.warn('[Chats] Conversations fetch failed; keeping local state.');
+        }
+        return conversations;
+      }
     },
   });
 
   const onRefresh = useCallback(async () => {
     setRefreshing(true);
-    await refetch();
-    setRefreshing(false);
+    try {
+      await refetch();
+    } finally {
+      setRefreshing(false);
+    }
   }, [refetch]);
 
-  // Debounce search input — 300ms delay before filtering
   useEffect(() => {
     if (debounceRef.current) clearTimeout(debounceRef.current);
     debounceRef.current = setTimeout(() => setSearchQuery(searchInput), 300);
@@ -272,36 +375,37 @@ export default function ChatsScreen() {
     setSearchQuery('');
   }, []);
 
-  const filteredConvos = conversations.filter((c) => {
-    // Search filter takes precedence
+  const filteredConvos = conversations.filter((convo) => {
     if (searchQuery.trim()) {
-      const q = searchQuery.toLowerCase();
+      const normalizedQuery = searchQuery.toLowerCase();
       return (
-        c.name.toLowerCase().includes(q) ||
-        (c.lastMessageText ?? '').toLowerCase().includes(q)
+        convo.name.toLowerCase().includes(normalizedQuery) ||
+        (convo.lastMessageText ?? '').toLowerCase().includes(normalizedQuery)
       );
     }
+
     switch (activeTab) {
-      case 'unread':  return c.unreadCount > 0;
-      case 'groups':  return c.type === 'group';
-      case 'ajo':     return c.type === 'ajo';
-      default:        return true;
+      case 'unread':
+        return convo.unreadCount > 0;
+      case 'groups':
+        return convo.type === 'group';
+      case 'ajo':
+        return convo.type === 'ajo';
+      default:
+        return true;
     }
   });
 
+  const unreadCount = conversations.filter((convo) => convo.unreadCount > 0).length;
   const tabs: { key: FilterTab; label: string }[] = [
     { key: 'all', label: 'All' },
-    {
-      key: 'unread',
-      label: `Unread${conversations.filter((c) => c.unreadCount > 0).length > 0 ? ` (${conversations.filter((c) => c.unreadCount > 0).length})` : ''}`,
-    },
+    { key: 'unread', label: unreadCount > 0 ? `Unread (${unreadCount})` : 'Unread' },
     { key: 'groups', label: 'Groups' },
-    { key: 'ajo', label: 'Ajo 💰' },
+    { key: 'ajo', label: 'Group Piggy' },
   ];
 
   return (
     <View style={[styles.container, { paddingTop: insets.top }]}>
-      {/* Top bar */}
       <View style={styles.topBar}>
         {isSearching ? (
           <>
@@ -310,43 +414,43 @@ export default function ChatsScreen() {
               style={styles.searchInput}
               value={searchInput}
               onChangeText={setSearchInput}
-              placeholder="Search chats…"
+              placeholder="Search chats..."
               placeholderTextColor="#555555"
               returnKeyType="search"
               autoCorrect={false}
             />
             <TouchableOpacity style={styles.iconBtn} onPress={closeSearch}>
-              <Text style={styles.cancelSearch}>Cancel</Text>
+              <X size={20} color="#BBBBBB" strokeWidth={2.2} />
             </TouchableOpacity>
           </>
         ) : (
           <>
             <View>
-              <View style={styles.wordmarkRow}>
-                <Text style={styles.wordmarkTori}>Tori</Text>
-                <Text style={styles.wordmarkApp}>app</Text>
+              <Image
+                source={require('../../../assets/images/toriapp-logo.png')}
+                style={styles.wordmarkLogo}
+                resizeMode="contain"
+              />
+              <View style={styles.locationRow}>
+                <MapPin size={12} color="#666666" strokeWidth={2.3} />
+                <Text style={styles.location}>{locationLabel}</Text>
               </View>
-              <Text style={styles.location}>📍 Abuja, Nigeria 🇳🇬</Text>
             </View>
             <View style={styles.topBarActions}>
               <TouchableOpacity style={styles.iconBtn} onPress={openSearch}>
-                <Text style={styles.iconBtnText}>🔍</Text>
+                <Search size={18} color="#DADADA" strokeWidth={2.1} />
               </TouchableOpacity>
               <TouchableOpacity style={styles.iconBtn}>
-                <Text style={styles.iconBtnText}>⋯</Text>
+                <EllipsisVertical size={18} color="#DADADA" strokeWidth={2.1} />
               </TouchableOpacity>
             </View>
           </>
         )}
       </View>
 
-      {/* Wallet strip */}
       <WalletStrip />
-
-      {/* Stories */}
       <StoriesRow />
 
-      {/* Filter tabs */}
       <View style={styles.filterRow}>
         <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.filterScroll}>
           {tabs.map((tab) => (
@@ -355,9 +459,7 @@ export default function ChatsScreen() {
               style={[styles.filterTab, activeTab === tab.key && styles.filterTabActive]}
               onPress={() => setActiveTab(tab.key)}
             >
-              <Text
-                style={[styles.filterTabText, activeTab === tab.key && styles.filterTabTextActive]}
-              >
+              <Text style={[styles.filterTabText, activeTab === tab.key && styles.filterTabTextActive]}>
                 {tab.label}
               </Text>
             </TouchableOpacity>
@@ -365,13 +467,11 @@ export default function ChatsScreen() {
         </ScrollView>
       </View>
 
-      {/* Conversation list */}
       <FlashList
         data={filteredConvos}
-        renderItem={({ item }) => (
-          <ConversationRow convo={item} />
-        )}
-        estimatedItemSize={72}
+        renderItem={({ item }) => <ConversationRow convo={item} />}
+        contentContainerStyle={{ paddingBottom: 128 + insets.bottom }}
+        showsVerticalScrollIndicator={false}
         keyExtractor={(item) => item.id}
         ItemSeparatorComponent={() => <View style={styles.separator} />}
         refreshControl={
@@ -384,19 +484,18 @@ export default function ChatsScreen() {
         }
         ListEmptyComponent={
           <View style={styles.emptyState}>
-            <Text style={styles.emptyIcon}>✏️</Text>
+            <PencilLine size={44} color="#4D4D4D" strokeWidth={2} />
             <Text style={styles.emptyText}>Wetin dey?</Text>
-            <Text style={styles.emptySubtext}>Start a new tori with your padis 👆</Text>
+            <Text style={styles.emptySubtext}>Start a new tori with your padis.</Text>
           </View>
         }
       />
 
-      {/* FAB — new conversation */}
       <TouchableOpacity
-        style={[styles.fab, { bottom: 16 + insets.bottom }]}
+        style={[styles.fab, { bottom: 84 + insets.bottom }]}
         onPress={() => router.push('/(tabs)/chats/new')}
       >
-        <Text style={styles.fabIcon}>✏️</Text>
+        <PencilLine size={22} color="#0D0D0D" strokeWidth={2.4} />
       </TouchableOpacity>
     </View>
   );
@@ -414,24 +513,20 @@ const styles = StyleSheet.create({
     paddingHorizontal: 20,
     paddingVertical: 12,
   },
-  wordmarkRow: {
+  wordmarkLogo: {
+    width: 124,
+    height: 32,
+  },
+  locationRow: {
     flexDirection: 'row',
-  },
-  wordmarkTori: {
-    fontFamily: 'Syne_700Bold',
-    fontSize: 22,
-    color: '#888888',
-  },
-  wordmarkApp: {
-    fontFamily: 'Syne_700Bold',
-    fontSize: 22,
-    color: '#00C896',
+    alignItems: 'center',
+    gap: 4,
+    marginTop: 2,
   },
   location: {
     fontFamily: 'DMSans_400Regular',
     fontSize: 11,
-    color: '#555555',
-    marginTop: 2,
+    color: '#666666',
   },
   topBarActions: {
     flexDirection: 'row',
@@ -439,9 +534,6 @@ const styles = StyleSheet.create({
   },
   iconBtn: {
     padding: 8,
-  },
-  iconBtnText: {
-    fontSize: 20,
   },
   searchInput: {
     flex: 1,
@@ -455,14 +547,6 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: '#2A2A2A',
   },
-  cancelSearch: {
-    fontFamily: 'DMSans_500Medium',
-    fontSize: 14,
-    color: '#00C896',
-    paddingLeft: 8,
-  },
-
-  // Wallet strip
   walletStrip: {
     marginHorizontal: 16,
     marginBottom: 12,
@@ -508,18 +592,11 @@ const styles = StyleSheet.create({
     backgroundColor: '#00C896',
     borderColor: '#00C896',
   },
-  walletBtnIcon: {
-    fontFamily: 'DMSans_600SemiBold',
-    fontSize: 14,
-    color: '#FFFFFF',
-  },
   walletBtnLabel: {
     fontFamily: 'DMSans_500Medium',
     fontSize: 12,
     color: '#FFFFFF',
   },
-
-  // Stories
   storiesSection: {
     marginBottom: 8,
   },
@@ -560,17 +637,17 @@ const styles = StyleSheet.create({
     backgroundColor: '#1A1A1A',
     alignItems: 'center',
     justifyContent: 'center',
+    overflow: 'hidden',
+  },
+  storyAvatarImage: {
+    width: '100%',
+    height: '100%',
   },
   storyAvatarAdd: {
     borderWidth: 2,
     borderStyle: 'dashed',
     borderColor: '#00C896',
     backgroundColor: 'transparent',
-  },
-  storyAddIcon: {
-    fontSize: 22,
-    color: '#00C896',
-    lineHeight: 26,
   },
   storyInitial: {
     fontFamily: 'Syne_700Bold',
@@ -584,8 +661,76 @@ const styles = StyleSheet.create({
     textAlign: 'center',
     width: 56,
   },
-
-  // Filter tabs
+  storyViewerOverlay: {
+    flex: 1,
+    backgroundColor: 'rgba(0, 0, 0, 0.96)',
+    justifyContent: 'center',
+    paddingHorizontal: 16,
+    paddingVertical: 22,
+  },
+  storyViewerHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    marginBottom: 14,
+  },
+  storyViewerHeaderText: {
+    marginLeft: 10,
+    flex: 1,
+  },
+  storyViewerTitle: {
+    fontFamily: 'DMSans_600SemiBold',
+    fontSize: 15,
+    color: '#FFFFFF',
+  },
+  storyViewerTime: {
+    fontFamily: 'DMSans_400Regular',
+    fontSize: 12,
+    color: '#BBBBBB',
+    marginTop: 1,
+  },
+  storyCloseButton: {
+    padding: 8,
+  },
+  storyViewerBody: {
+    flex: 1,
+    borderRadius: 18,
+    overflow: 'hidden',
+    backgroundColor: '#121212',
+    justifyContent: 'center',
+  },
+  storyViewerImage: {
+    width: '100%',
+    height: '100%',
+  },
+  storyViewerTextCard: {
+    flex: 1,
+    paddingHorizontal: 24,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  storyViewerText: {
+    fontFamily: 'DMSans_600SemiBold',
+    fontSize: 24,
+    lineHeight: 32,
+    color: '#FFFFFF',
+    textAlign: 'center',
+  },
+  storyNavLeft: {
+    position: 'absolute',
+    left: 0,
+    top: 0,
+    bottom: 0,
+    width: '35%',
+    zIndex: 20,
+  },
+  storyNavRight: {
+    position: 'absolute',
+    right: 0,
+    top: 0,
+    bottom: 0,
+    width: '35%',
+    zIndex: 20,
+  },
   filterRow: {
     marginBottom: 4,
   },
@@ -610,8 +755,6 @@ const styles = StyleSheet.create({
   filterTabTextActive: {
     color: '#0D0D0D',
   },
-
-  // Conversation rows
   convoRow: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -622,19 +765,6 @@ const styles = StyleSheet.create({
   avatarWrap: {
     position: 'relative',
     marginRight: 14,
-  },
-  avatar: {
-    width: 48,
-    height: 48,
-    borderRadius: 24,
-    backgroundColor: '#1A1A1A',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  avatarInitials: {
-    fontFamily: 'Syne_700Bold',
-    fontSize: 16,
-    color: '#00C896',
   },
   onlineDot: {
     position: 'absolute',
@@ -698,29 +828,22 @@ const styles = StyleSheet.create({
     backgroundColor: '#1E1E1E',
     marginLeft: 82,
   },
-
-  // Empty state
   emptyState: {
     alignItems: 'center',
     paddingTop: 80,
-  },
-  emptyIcon: {
-    fontSize: 48,
-    marginBottom: 16,
+    gap: 12,
   },
   emptyText: {
     fontFamily: 'Syne_700Bold',
     fontSize: 18,
     color: '#555555',
-    marginBottom: 8,
+    marginBottom: 2,
   },
   emptySubtext: {
     fontFamily: 'DMSans_400Regular',
     fontSize: 14,
     color: '#444444',
   },
-
-  // FAB
   fab: {
     position: 'absolute',
     right: 20,
@@ -730,8 +853,5 @@ const styles = StyleSheet.create({
     backgroundColor: '#00C896',
     alignItems: 'center',
     justifyContent: 'center',
-  },
-  fabIcon: {
-    fontSize: 22,
   },
 });

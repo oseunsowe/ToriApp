@@ -1,14 +1,10 @@
-/**
- * Expo-native storage layer (works in Expo Go)
- * Uses SecureStore for auth, simple adapter for Zustand stores
- */
-import * as SecureStore from 'expo-secure-store';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import { createJSONStorage } from 'zustand/middleware';
 
 export const storage = {
   setItem: async (key: string, value: string): Promise<void> => {
     try {
-      await SecureStore.setItemAsync(key, value);
+      await AsyncStorage.setItem(key, value);
       console.log(`[Storage] Saved: ${key}`);
     } catch (err) {
       console.error(`[Storage] Failed to save ${key}:`, err);
@@ -18,7 +14,7 @@ export const storage = {
 
   getItem: async (key: string): Promise<string | null> => {
     try {
-      const value = await SecureStore.getItemAsync(key);
+      const value = await AsyncStorage.getItem(key);
       console.log(`[Storage] Loaded ${key}:`, value ? 'EXISTS' : 'NULL');
       return value;
     } catch (err) {
@@ -29,7 +25,7 @@ export const storage = {
 
   removeItem: async (key: string): Promise<void> => {
     try {
-      await SecureStore.deleteItemAsync(key);
+      await AsyncStorage.removeItem(key);
       console.log(`[Storage] Deleted: ${key}`);
     } catch (err) {
       console.error(`[Storage] Failed to delete ${key}:`, err);
@@ -37,15 +33,11 @@ export const storage = {
   },
 };
 
-/**
- * Zustand storage adapter for use with persist middleware.
- * Uses SecureStore as the underlying storage.
- */
 export const createStorageAdapter = (name: string) => {
   const adapter = {
     getItem: async (key: string) => {
       try {
-        const value = await SecureStore.getItemAsync(key);
+        const value = await AsyncStorage.getItem(key);
         return value ? { state: JSON.parse(value) } : null;
       } catch (err) {
         console.error(`[Zustand Storage] Failed to read ${key}:`, err);
@@ -54,7 +46,7 @@ export const createStorageAdapter = (name: string) => {
     },
     setItem: async (key: string, state: any) => {
       try {
-        await SecureStore.setItemAsync(key, JSON.stringify(state));
+        await AsyncStorage.setItem(key, JSON.stringify(state));
         console.log(`[Zustand Storage] Persisted ${name}`);
       } catch (err) {
         console.error(`[Zustand Storage] Failed to write ${name}:`, err);
@@ -62,7 +54,7 @@ export const createStorageAdapter = (name: string) => {
     },
     removeItem: async (key: string) => {
       try {
-        await SecureStore.deleteItemAsync(key);
+        await AsyncStorage.removeItem(key);
         console.log(`[Zustand Storage] Cleared ${name}`);
       } catch (err) {
         console.error(`[Zustand Storage] Failed to clear ${name}:`, err);

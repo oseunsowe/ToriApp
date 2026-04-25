@@ -80,6 +80,36 @@ export async function verifyOtp(req: Request, res: Response) {
   }
 }
 
+// ─── DEV MODE LOGIN (no OTP required) ──────────────────────────────────────────
+export async function devLogin(req: Request, res: Response) {
+  if (process.env.NODE_ENV === 'production') {
+    return res.status(403).json({ success: false, error: { code: 'FORBIDDEN', message: 'Dev login disabled in production' } });
+  }
+  try {
+    const device = extractDeviceInfo(req);
+    const result = await authService.devLogin(device);
+    return res.status(200).json({
+      success: true,
+      data: {
+        accessToken: result.tokens.accessToken,
+        refreshToken: result.tokens.refreshToken,
+        expiresAt: result.tokens.expiresAt,
+        isNewUser: result.isNewUser,
+        user: {
+          id: result.user.id,
+          username: result.user.username,
+          displayName: result.user.displayName,
+          avatarUrl: result.user.avatarUrl,
+          language: result.user.language,
+          phoneMasked: result.user.phoneMasked,
+        },
+      },
+    });
+  } catch (err) {
+    return handleError(res, err);
+  }
+}
+
 // ─── Token management ─────────────────────────────────────────────────────────
 
 export async function refreshToken(req: Request, res: Response) {

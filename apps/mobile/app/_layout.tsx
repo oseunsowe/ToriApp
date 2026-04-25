@@ -1,18 +1,21 @@
 import '../global.css';
 import { useEffect } from 'react';
 import { View, ActivityIndicator } from 'react-native';
-import { Stack, useRouter, useSegments } from 'expo-router';
+import { Stack } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { useFonts, Syne_700Bold } from '@expo-google-fonts/syne';
 import { DMSans_400Regular, DMSans_500Medium } from '@expo-google-fonts/dm-sans';
 import * as SplashScreen from 'expo-splash-screen';
-import 'react-native-get-random-values'; // Crypto polyfill — must be first
+import 'react-native-get-random-values';
 import { startQueueWatcher, stopQueueWatcher } from '../src/services/offlineQueue';
+import { syncPushToken } from '../src/services/notifications';
 import { getSocket } from '../src/services/socket';
 import { useAuthStore } from '../src/stores/authStore';
 import { useSocket } from '../src/hooks/useSocket';
 
 SplashScreen.preventAutoHideAsync();
+const queryClient = new QueryClient();
 
 export default function RootLayout() {
   const [fontsLoaded] = useFonts({
@@ -23,40 +26,23 @@ export default function RootLayout() {
 
   const { isHydrated, isAuthenticated } = useAuthStore();
   const { hydrate } = useAuthStore();
-  const router = useRouter();
-  const segments = useSegments();
 
-  // Initialize socket (safely no-ops when not authenticated)
   useSocket();
 
-  // Hydrate auth state on mount
   useEffect(() => {
     console.log('[RootLayout] Hydrating auth...');
     hydrate();
   }, []);
 
-  // Route based on auth state after hydration
   useEffect(() => {
-    if (!isHydrated) return;
+    if (!isHydrated || !isAuthenticated) return;
+    syncPushToken().catch((err) => console.error('[RootLayout] Push token sync failed:', err));
+  }, [isHydrated, isAuthenticated]);
 
-    const inAuthGroup = segments[0] === '(auth)';
-    console.log('[RootLayout] Routing:', { isAuthenticated, inAuthGroup, segments: segments.join('/') });
-
-    if (isAuthenticated && inAuthGroup) {
-      console.log('[RootLayout] ✓ Authenticated, redirecting to tabs...');
-      router.replace('/(tabs)/chats');
-    } else if (!isAuthenticated && !inAuthGroup) {
-      console.log('[RootLayout] ✓ Unauthenticated, redirecting to auth...');
-      router.replace('/(auth)');
-    }
-  }, [isHydrated, isAuthenticated, segments]);
-
-  // Hide splash when fonts loaded
   useEffect(() => {
     if (fontsLoaded) SplashScreen.hideAsync();
   }, [fontsLoaded]);
 
-  // Start offline queue watcher
   useEffect(() => {
     try {
       startQueueWatcher(async (_, payload) => {
@@ -75,15 +61,7 @@ export default function RootLayout() {
     return () => stopQueueWatcher();
   }, []);
 
-  if (!fontsLoaded) {
-    return (
-      <View style={{ flex: 1, backgroundColor: '#0D0D0D', justifyContent: 'center', alignItems: 'center' }}>
-        <ActivityIndicator color="#00C896" size="large" />
-      </View>
-    );
-  }
-
-  if (!isHydrated) {
+  if (!fontsLoaded || !isHydrated) {
     return (
       <View style={{ flex: 1, backgroundColor: '#0D0D0D', justifyContent: 'center', alignItems: 'center' }}>
         <ActivityIndicator color="#00C896" size="large" />
@@ -92,13 +70,14 @@ export default function RootLayout() {
   }
 
   return (
-    <>
+    <QueryClientProvider client={queryClient}>
       <StatusBar style="light" backgroundColor="#0D0D0D" />
       <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: '#0D0D0D' } }}>
+        <Stack.Screen name="index" />
         <Stack.Screen name="(auth)" />
         <Stack.Screen name="(tabs)" />
         <Stack.Screen name="settings" />
       </Stack>
-    </>
+    </QueryClientProvider>
   );
 }

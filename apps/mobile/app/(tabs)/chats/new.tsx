@@ -19,6 +19,7 @@ import { useQuery } from '@tanstack/react-query';
 import { api } from '../../../src/services/api';
 import { useAuthStore } from '../../../src/stores/authStore';
 import type { ApiResponse } from '@toriapp/shared';
+import { Avatar } from '../../../src/components/ui/Avatar';
 
 interface UserResult {
   id: string;
@@ -100,7 +101,7 @@ export default function NewConversationScreen() {
       disabled={isCreating}
     >
       <View style={styles.userAvatar}>
-        <Text style={styles.userInitial}>{item.displayName.slice(0, 1).toUpperCase()}</Text>
+        <Avatar initials={item.displayName} size={44} imageUrl={item.avatarUrl} />
       </View>
       <View style={styles.userInfo}>
         <Text style={styles.userName}>{item.displayName}</Text>
@@ -241,18 +242,7 @@ const styles = StyleSheet.create({
     marginBottom: 4,
   },
   userAvatar: {
-    width: 44,
-    height: 44,
-    borderRadius: 22,
-    backgroundColor: '#1A1A1A',
-    alignItems: 'center',
-    justifyContent: 'center',
     marginRight: 12,
-  },
-  userInitial: {
-    fontFamily: 'Syne_700Bold',
-    fontSize: 16,
-    color: '#00C896',
   },
   userInfo: {
     flex: 1,

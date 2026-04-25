@@ -133,7 +133,7 @@ export default function AjoDetailScreen() {
   if (!data) {
     return (
       <View style={[styles.container, styles.center, { paddingTop: insets.top }]}>
-        <Text style={styles.errorText}>Failed to load Ajo group.</Text>
+        <Text style={styles.errorText}>Failed to load Group Piggy group.</Text>
         <TouchableOpacity onPress={() => refetch()} style={styles.retryBtn}>
           <Text style={styles.retryBtnText}>Retry</Text>
         </TouchableOpacity>
@@ -305,7 +305,7 @@ export default function AjoDetailScreen() {
       {group.status === 'completed' && (
         <View style={[styles.ctaBar, { paddingBottom: insets.bottom + 12 }]}>
           <View style={styles.completedBanner}>
-            <Text style={styles.completedText}>🎉 This Ajo is complete! All rounds paid out.</Text>
+            <Text style={styles.completedText}>🎉 This Group Piggy is complete! All rounds paid out.</Text>
           </View>
         </View>
       )}

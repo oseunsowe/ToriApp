@@ -32,7 +32,12 @@ export async function createConversation(req: Request, res: Response) {
   try {
     const body = CreateConversationSchema.parse(req.body);
     const result = await svc.createConversation(req.userId, body);
-    return res.status(result.isExisting ? 200 : 201).json({ success: true, data: result });
+    return res
+      .status(result.isExisting ? 200 : 201)
+      .json({
+        success: true,
+        data: { ...result, id: result.conversationId },
+      });
   } catch (err) { return handleError(res, err); }
 }
 
@@ -52,6 +57,33 @@ export async function getMessages(req: Request, res: Response) {
       data: msgs,
       meta: { cursor: nextCursor, limit },
     });
+  } catch (err) { return handleError(res, err); }
+}
+
+export async function getMessagesLegacy(req: Request, res: Response) {
+  try {
+    const { conversationId } = req.params;
+    const cursor = req.query.cursor as string | undefined;
+    const limit = Math.min(Number(req.query.limit ?? 50), 100);
+
+    const msgs = await svc.getConversationMessages(conversationId, req.userId, cursor, limit);
+    const nextCursor = msgs.length === limit ? msgs[msgs.length - 1].createdAt?.toISOString() : undefined;
+
+    return res.json({
+      success: true,
+      data: {
+        messages: msgs,
+        nextCursor,
+      },
+    });
+  } catch (err) { return handleError(res, err); }
+}
+
+export async function getConversationMeta(req: Request, res: Response) {
+  try {
+    const { conversationId } = req.params;
+    const meta = await svc.getConversationMeta(conversationId, req.userId);
+    return res.json({ success: true, data: meta });
   } catch (err) { return handleError(res, err); }
 }
 

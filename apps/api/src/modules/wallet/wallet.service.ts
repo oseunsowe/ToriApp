@@ -412,3 +412,36 @@ export async function payBill(req: BillPaymentRequest) {
 
   return { reference, txnId, newBalanceKobo: newBalance };
 }
+
+// ─── Account resolution (for withdrawals) ────────────────────────────────────
+
+/**
+ * Resolve a bank account name from account number + bank code.
+ * Uses Paystack API in production, returns mock in dev.
+ */
+export async function resolveAccount(
+  accountNumber: string,
+  bankCode: string
+): Promise<{ accountName: string }> {
+  const secretKey = process.env.PAYSTACK_SECRET_KEY;
+
+  if (!secretKey) {
+    // Dev mode: return mock account name
+    console.warn(`[Wallet DEV] Account resolve: ${bankCode}/${accountNumber}`);
+    return { accountName: 'Account Verified' };
+  }
+
+  try {
+    const res = await fetch(
+      `https://api.paystack.co/bank/resolve?account_number=${accountNumber}&bank_code=${bankCode}`,
+      { headers: { Authorization: `Bearer ${secretKey}` } }
+    );
+
+    if (!res.ok) throw new Error('Could not resolve account.');
+
+    const json = (await res.json()) as { data: { account_name: string } };
+    return { accountName: json.data.account_name };
+  } catch (err) {
+    throw new Error('Account verification failed. Check number and bank code.');
+  }
+}
