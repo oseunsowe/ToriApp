@@ -9,13 +9,27 @@ import { DMSans_400Regular, DMSans_500Medium } from '@expo-google-fonts/dm-sans'
 import * as SplashScreen from 'expo-splash-screen';
 import 'react-native-get-random-values';
 import { startQueueWatcher, stopQueueWatcher } from '../src/services/offlineQueue';
-import { syncPushToken } from '../src/services/notifications';
+import { syncPushToken, useNotificationListeners } from '../src/services/notifications';
 import { getSocket } from '../src/services/socket';
 import { useAuthStore } from '../src/stores/authStore';
+import { useToastStore } from '../src/stores/toastStore';
+import Toast from '../src/components/ui/Toast';
 import { useSocket } from '../src/hooks/useSocket';
 
 SplashScreen.preventAutoHideAsync();
 const queryClient = new QueryClient();
+
+function ToastOverlay() {
+  const messages = useToastStore((s) => s.messages);
+  const dismissToast = useToastStore((s) => s.dismissToast);
+
+  return messages.length > 0 ? (
+    <Toast
+      message={messages[0]}
+      onDismiss={dismissToast}
+    />
+  ) : null;
+}
 
 export default function RootLayout() {
   const [fontsLoaded] = useFonts({
@@ -37,6 +51,12 @@ export default function RootLayout() {
   useEffect(() => {
     if (!isHydrated || !isAuthenticated) return;
     syncPushToken().catch((err) => console.error('[RootLayout] Push token sync failed:', err));
+  }, [isHydrated, isAuthenticated]);
+
+  useEffect(() => {
+    if (!isHydrated || !isAuthenticated) return;
+    console.log('[RootLayout] Setting up notification listeners...');
+    return useNotificationListeners();
   }, [isHydrated, isAuthenticated]);
 
   useEffect(() => {
@@ -78,6 +98,7 @@ export default function RootLayout() {
         <Stack.Screen name="(tabs)" />
         <Stack.Screen name="settings" />
       </Stack>
+      <ToastOverlay />
     </QueryClientProvider>
   );
 }
