@@ -95,7 +95,7 @@ export async function encryptWithGroupKey(plaintext: string, groupKeyHex: string
   const cipherBytes = cipher.encrypt(new TextEncoder().encode(plaintext));
 
   const combined = new Uint8Array(12 + cipherBytes.length);
-  combined.set(iv);
+  combined.set(iv, 0);
   combined.set(cipherBytes, 12);
   return Buffer.from(combined).toString('base64');
 }
