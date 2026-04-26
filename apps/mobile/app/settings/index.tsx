@@ -80,6 +80,13 @@ export default function SettingsScreen() {
       title: 'Privacy & Security',
       items: [
         {
+          id: 'visibility',
+          label: 'Who Can See Me',
+          sublabel: 'Last seen, profile photo',
+          icon: '👁️',
+          onPress: () => router.push('/settings/privacy/visibility'),
+        },
+        {
           id: 'privacy',
           label: 'Privacy Centre',
           sublabel: 'Messages, data & permissions',

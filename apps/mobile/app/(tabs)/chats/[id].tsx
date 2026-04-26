@@ -259,6 +259,7 @@ export default function ConversationScreen() {
   const [inputText, setInputText] = useState('');
   const [peerPublicKey, setPeerPublicKey] = useState<string | undefined>();
   const [peerId, setPeerId] = useState<string>('');
+  const [peerUsername, setPeerUsername] = useState<string>('');
   const [sendMoneyOpen, setSendMoneyOpen] = useState(false);
   const [isRecording, setIsRecording] = useState(false);
   const [isUploadingAudio, setIsUploadingAudio] = useState(false);
@@ -274,10 +275,13 @@ export default function ConversationScreen() {
     queryKey: ['conversation-meta', conversationId],
     queryFn: async () => {
       const res = await api.get<{
-        data: { peerId?: string; peerPublicKeyHex?: string };
+        data: { peerId?: string; peerUsername?: string; peerPublicKeyHex?: string };
       }>(`/messages/conversations/${conversationId}`);
       if (res.data.data.peerId) {
         setPeerId(res.data.data.peerId);
+        if (res.data.data.peerUsername) {
+          setPeerUsername(res.data.data.peerUsername);
+        }
         const pubKey =
           res.data.data.peerPublicKeyHex ??
           (await fetchPublicKey(res.data.data.peerId));
@@ -481,17 +485,23 @@ export default function ConversationScreen() {
           <TouchableOpacity onPress={() => router.back()} style={styles.backBtn}>
             <Text style={styles.backBtnText}>←</Text>
           </TouchableOpacity>
-          <Avatar initials={convoName} size={40} />
-          <View style={styles.headerInfo}>
-            <Text style={styles.headerName} numberOfLines={1}>{convoName}</Text>
-            <Text style={styles.headerStatus}>
-              {presence.isOnline ? (
-                <Text style={styles.onlineText}>● online now</Text>
-              ) : (
-                <Text style={styles.offlineText}>{formatLastSeen(presence.lastSeen)}</Text>
-              )}
-            </Text>
-          </View>
+          <TouchableOpacity
+            onPress={() => peerUsername && router.push(`/users/${peerUsername}`)}
+            activeOpacity={0.7}
+            style={{ flexDirection: 'row', alignItems: 'center', flex: 1 }}
+          >
+            <Avatar initials={convoName} size={40} />
+            <View style={styles.headerInfo}>
+              <Text style={styles.headerName} numberOfLines={1}>{convoName}</Text>
+              <Text style={styles.headerStatus}>
+                {presence.isOnline ? (
+                  <Text style={styles.onlineText}>● online now</Text>
+                ) : (
+                  <Text style={styles.offlineText}>{formatLastSeen(presence.lastSeen)}</Text>
+                )}
+              </Text>
+            </View>
+          </TouchableOpacity>
           <View style={styles.headerActions}>
             <TouchableOpacity style={styles.headerAction}>
               <Text style={styles.headerActionText}>📞</Text>

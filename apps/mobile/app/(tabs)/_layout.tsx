@@ -1,6 +1,6 @@
 import { Redirect, Tabs } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { MessageCircle, Handshake, Wallet, BotMessageSquare } from 'lucide-react-native';
+import { MessageCircle, Handshake, Wallet, BotMessageSquare, User } from 'lucide-react-native';
 import { useAuthStore } from '../../src/stores/authStore';
 
 export default function TabsLayout() {
@@ -49,6 +49,13 @@ export default function TabsLayout() {
         options={{
           title: 'PADI',
           tabBarIcon: ({ color }) => <BotMessageSquare size={22} color={color} strokeWidth={2.2} />,
+        }}
+      />
+      <Tabs.Screen
+        name="profile/index"
+        options={{
+          title: 'Me',
+          tabBarIcon: ({ color }) => <User size={22} color={color} strokeWidth={2.2} />,
         }}
       />
     </Tabs>

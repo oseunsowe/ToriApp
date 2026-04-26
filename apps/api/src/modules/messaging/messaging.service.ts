@@ -517,7 +517,7 @@ export async function getConversationMeta(conversationId: string, userId: string
   }
 
   const [peer] = await db
-    .select({ publicKey: users.publicKey })
+    .select({ publicKey: users.publicKey, username: users.username })
     .from(users)
     .where(eq(users.id, otherMember.userId))
     .limit(1);
@@ -526,6 +526,7 @@ export async function getConversationMeta(conversationId: string, userId: string
     conversationId,
     type: conversation.type,
     peerId: otherMember.userId,
+    peerUsername: peer?.username ?? null,
     peerPublicKeyHex: peer?.publicKey ?? null,
   };
 }
