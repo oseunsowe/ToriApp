@@ -11,7 +11,7 @@ function resolveExpoHost(): string | null {
   return hostUri.split(':')[0] ?? null;
 }
 
-const fallbackHost = resolveExpoHost() ?? '192.168.18.2';
+const fallbackHost = resolveExpoHost() ?? '192.168.18.4';
 const BASE_URL = process.env.EXPO_PUBLIC_API_URL ?? `http://${fallbackHost}:3001`;
 
 export const api = axios.create({

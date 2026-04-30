@@ -40,6 +40,15 @@ export default function LanguageSelectScreen() {
     router.push('/(auth)/permissions');
   }
 
+  // Show onboarding first if user hasn't seen it
+  React.useEffect(() => {
+    const checkFirstTime = async () => {
+      // This will be replaced with actual first-time check logic
+      // For now, we'll let router.push('/onboarding') be called from index route
+    };
+    checkFirstTime();
+  }, []);
+
   return (
     <View style={[styles.container, { paddingTop: insets.top + 16 }]}>
       <Image
